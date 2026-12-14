@@ -1,4 +1,4 @@
-import crypto from 'node:crypto';
+﻿import crypto from 'node:crypto';
 import { MemorySanitizer } from './security/zeroize.js';
 import { canonicalizeJson } from './security/jcs.js';
 import { generateNonce, signEnvelope, type SignedHandshakeV1 } from './identity/envelope.js';
@@ -14,6 +14,8 @@ import type {
   HandshakeCommitmentPayload,
   HandshakeReceipt,
   TransactionHistoryResponse,
+  PolicyV2StateResponse,
+  PolicyV2SettleRequest,
 } from './types.js';
 
 export interface LedgerState {
@@ -52,21 +54,20 @@ function normalizeRelayerUrl(url?: string): string {
   return `${clean}/api/v1/handshake`;
 }
 
-function resolveLedgerStateUrl(relayerUrl: string): string {
+function resolveRelayerOrigin(relayerUrl: string): string {
   let base = relayerUrl.trim();
   while (base.endsWith('/')) {
     base = base.slice(0, -1);
   }
-  return base.replace(/\/api\/v1\/handshake(?:\/stream)?$/, '') + '/api/v1/ledger-state';
+  return base.replace(/\/api\/v1\/handshake(?:\/stream)?$/, '');
+}
+
+function resolveLedgerStateUrl(relayerUrl: string): string {
+  return `${resolveRelayerOrigin(relayerUrl)}/api/v1/ledger-state`;
 }
 
 function resolveTransactionHistoryUrl(relayerUrl: string, limit: number): string {
-  let base = relayerUrl.trim();
-  while (base.endsWith('/')) {
-    base = base.slice(0, -1);
-  }
-  const origin = base.replace(/\/api\/v1\/handshake(?:\/stream)?$/, '');
-  return `${origin}/api/v1/transactions?limit=${limit}`;
+  return `${resolveRelayerOrigin(relayerUrl)}/api/v1/transactions?limit=${limit}`;
 }
 
 export class RohanClient {
@@ -120,7 +121,6 @@ export class RohanClient {
     let payloadDigest: string | undefined;
 
     if (payload.confidentialPayload !== undefined) {
-      // Prevent double-sealing an already sealed intent string
       const preSealed = extractSealedIntentParts(payload.intent);
       if (preSealed.payloadDigest) {
         throw new Error('INVALID_PAYLOAD: intent is already sealed with a digest; do not pass confidentialPayload simultaneously.');
@@ -131,14 +131,12 @@ export class RohanClient {
       payloadDigest = sealed.payloadDigest;
       witnessPrivatePart = {};
     } else if (payload.privateData !== undefined) {
-      // Legacy privateData path: preserve exact JSON.stringify witness derivation
       witnessPrivatePart = payload.privateData;
       if (Object.keys(payload.privateData).length > 0) {
         payloadDigest = await computePayloadDigest(payload.privateData);
       }
-      actionSummary = undefined; // Explicitly unbound legacy mode
+      actionSummary = undefined;
     } else {
-      // Pre-sealed via sealActionIntent() or pure public actionSummary
       const parts = extractSealedIntentParts(payload.intent);
       actionSummary = parts.actionSummary;
       payloadDigest = parts.payloadDigest;
@@ -276,6 +274,51 @@ export class RohanClient {
     }
 
     return await response.json();
+  }
+
+  async getPolicyV2State(): Promise<PolicyV2StateResponse> {
+    const url = `${resolveRelayerOrigin(this.config.relayerUrl)}/api/v1/contracts/policy-v2/state`;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(this.config.apiKey ? { 'x-rohan-api-key': this.config.apiKey } : {}),
+    };
+
+    const response = await fetch(url, {
+      method: 'GET',
+      headers,
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
+      throw new Error(err.error || `Failed to fetch policy-v2 state with HTTP ${response.status}`);
+    }
+
+    return await response.json();
+  }
+
+  async submitPolicyV2Transaction(payload: PolicyV2SettleRequest): Promise<HandshakeReceipt> {
+    const url = `${resolveRelayerOrigin(this.config.relayerUrl)}/api/v1/handshake/zk-settle`;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(this.config.apiKey ? { 'x-rohan-api-key': this.config.apiKey } : {}),
+    };
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
+      const message = err.error || `Policy V2 settlement failed with HTTP ${response.status}`;
+      const wrapped: any = new Error(message);
+      wrapped.statusCode = response.status;
+      throw wrapped;
+    }
+
+    return (await response.json()) as HandshakeReceipt;
   }
 
   async verifyCommitment(

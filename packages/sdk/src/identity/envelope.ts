@@ -1,4 +1,4 @@
-import type { AgentSigner } from './did.js';
+﻿import type { AgentSigner } from './did.js';
 import { publicKeyFromDidKey, verifyEd25519Signature } from './did.js';
 import { canonicalizeJson } from '../security/jcs.js';
 
@@ -14,6 +14,8 @@ const ENVELOPE_KEYS = [
   'nonce',
 ];
 const SORTED_ENVELOPE_KEYS = [...ENVELOPE_KEYS].sort();
+
+export type SupportedHandshakeCircuit = 'verify_batched_handshakes' | 'prove_policy_handshake';
 
 export function toBase64Url(bytes: Uint8Array): string {
   if (!(bytes instanceof Uint8Array)) {
@@ -75,7 +77,7 @@ export interface SignedHandshakeV1 {
   did: string;
   network: NetworkId;
   contractAddress: string;
-  circuitName: 'verify_batched_handshakes';
+  circuitName: SupportedHandshakeCircuit;
   timestamp: number;
   intentHash: string;
   nonce: string;
@@ -118,7 +120,10 @@ export function validateSigningEnvelope(envelope: SignedHandshakeV1): void {
   ) {
     throw new Error('INVALID_CONTRACT_ADDRESS: Must be 64 lowercase hexadecimal characters.');
   }
-  if (envelope.circuitName !== 'verify_batched_handshakes') {
+  if (
+    envelope.circuitName !== 'verify_batched_handshakes' &&
+    envelope.circuitName !== 'prove_policy_handshake'
+  ) {
     throw new Error('UNSUPPORTED_CIRCUIT: Unsupported handshake circuit.');
   }
   if (!Number.isSafeInteger(envelope.timestamp) || envelope.timestamp <= 0) {

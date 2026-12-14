@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import {
   InMemoryEd25519Signer,
@@ -18,10 +19,10 @@ function createTempDir() {
   };
 }
 
-function runCliSubprocess(args, envOverrides = {}) {
+function runCliSubprocess(args, envOverrides = {}, timeoutMs = 9000) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['dist/server.js', ...args], {
-      cwd: path.resolve('.'),
+      cwd: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
       env: { ...process.env, ...envOverrides },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -34,7 +35,7 @@ function runCliSubprocess(args, envOverrides = {}) {
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
       reject(new Error(`CLI subprocess timed out for args: ${args.join(' ')}`));
-    }, 6000);
+    }, timeoutMs);
 
     child.on('close', (code) => {
       clearTimeout(timer);
@@ -54,6 +55,7 @@ test('CLI init provisions keystore safely, prints Claude config, and never leaks
 
   const res = await runCliSubprocess(['init'], {
     HOME: temp.dir,
+    USERPROFILE: temp.dir,
     ROHAN_AGENT_PRIVATE_KEY: '',
   });
   assert.equal(res.code, 0);
@@ -63,7 +65,9 @@ test('CLI init provisions keystore safely, prints Claude config, and never leaks
 
   const keystorePath = path.join(temp.dir, '.rohan', 'agent-identity.json');
   assert.equal(fs.existsSync(keystorePath), true);
-  assert.equal(fs.statSync(keystorePath).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(keystorePath).mode & 0o777, 0o600);
+  }
 
   const stored = JSON.parse(fs.readFileSync(keystorePath, 'utf8'));
   assert.equal(res.stdout.includes(stored.privateKeyHex), false, 'Private key must NEVER appear on stdout!');
@@ -77,6 +81,7 @@ test('CLI status is strictly read-only on uninitialized HOME and fails closed on
   // 1. Uninitialized HOME -> exit 0, must NOT create ~/.rohan directory!
   const cleanRes = await runCliSubprocess(['status'], {
     HOME: temp.dir,
+    USERPROFILE: temp.dir,
     ROHAN_AGENT_PRIVATE_KEY: '',
     ROHAN_RELAYER_URL: 'http://127.0.0.1:59999/api/v1/handshake',
   });
@@ -92,6 +97,7 @@ test('CLI status is strictly read-only on uninitialized HOME and fails closed on
 
   const corruptRes = await runCliSubprocess(['status'], {
     HOME: temp.dir,
+    USERPROFILE: temp.dir,
     ROHAN_AGENT_PRIVATE_KEY: '',
   });
   assert.equal(corruptRes.code, 1);
@@ -194,7 +200,100 @@ test('CLI rejects unknown subcommand immediately and default 0-arg invocation ke
   const seedHex = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   const stdioRes = await runCliSubprocess([], {
     HOME: temp.dir,
+    USERPROFILE: temp.dir,
     ROHAN_AGENT_PRIVATE_KEY: seedHex,
   });
   assert.equal(stdioRes.stdout.trim(), '');
+});
+
+test('CLI prove --dry-run runs real k=9 worker proof and verify supports selective disclosure', async (t) => {
+  const temp = createTempDir();
+  t.after(temp.cleanup);
+
+  // 1. Out-of-range -> exit 3
+  const failRange = await runCliSubprocess(
+    ['prove', '--dry-run', '--min', '10000', '--max', '50000', '--amount', '500'],
+    { HOME: temp.dir, USERPROFILE: temp.dir },
+  );
+  assert.equal(failRange.code, 3);
+  assert.match(failRange.stderr, /POLICY_VIOLATION/);
+
+  // 2. Disallowed secret-env prefix -> exit 2
+  const badEnv = await runCliSubprocess(
+    ['prove', '--dry-run', '--secret-env', 'PATH'],
+    { HOME: temp.dir, USERPROFILE: temp.dir },
+  );
+  assert.equal(badEnv.code, 2);
+  assert.match(badEnv.stderr, /INVALID_SECRET_ENV_PREFIX/);
+
+  // 3. Valid --dry-run --include-salt --json -> exit 0
+  const okProve = await runCliSubprocess(
+    ['prove', '--dry-run', '--min', '10000', '--max', '50000', '--secret-env', 'ROHAN_SECRET_CLI', '--include-salt', '--json'],
+    { HOME: temp.dir, USERPROFILE: temp.dir, ROHAN_SECRET_CLI: '25000' },
+    30000,
+  );
+  assert.equal(okProve.code, 0, okProve.stderr);
+  const provedJson = JSON.parse(okProve.stdout);
+  assert.equal(provedJson.status, 'dry_run_only');
+  assert.equal(provedJson.k, 9);
+  assert.ok(provedJson.coldRun.disclosureSaltHex);
+
+  // 4. Verify V2 bundle offline + selective disclosure (--amount & --salt-hex)
+  const signer = await InMemoryEd25519Signer.generate();
+  t.after(() => signer.destroy());
+  const timestamp = Date.now();
+  const nonce = 'Mzgw-uq1n6wtGr-qTe5WpeSdrXFzbC6faxrEBTbfT-M';
+  const { createHash } = await import('node:crypto');
+  const intentHash = createHash('sha256')
+    .update(`${signer.did}:CLI V2 Verify:10000:50000:${timestamp}:${nonce}`)
+    .digest('hex');
+  const { signEnvelope } = await import('@rohan-protocol/sdk');
+  const idProof = await signEnvelope(
+    {
+      domain: 'rohan-handshake',
+      version: 1,
+      did: signer.did,
+      network: 'preprod',
+      contractAddress: provedJson.contractAddress,
+      circuitName: 'prove_policy_handshake',
+      timestamp,
+      intentHash,
+      nonce,
+    },
+    signer,
+  );
+  const v2Bundle = {
+    schema: 'rohan-audit-bundle/v1',
+    agentDid: signer.did,
+    network: 'preprod',
+    contractAddress: provedJson.contractAddress,
+    circuitName: 'prove_policy_handshake',
+    txHash: '0x' + '11'.repeat(32),
+    actionSummary: 'CLI V2 Verify',
+    intentHash,
+    policyProof: {
+      contractAddress: provedJson.contractAddress,
+      circuitName: 'prove_policy_handshake',
+      publicMin: '10000',
+      publicMax: '50000',
+      publicCommitment: provedJson.coldRun.publicCommitment,
+      publicCommitmentHex: provedJson.coldRun.publicCommitmentHex,
+      disclosureSaltHex: provedJson.coldRun.disclosureSaltHex,
+    },
+    timestamp,
+    identityProof: idProof,
+  };
+  const v2BundlePath = path.join(temp.dir, 'v2-bundle.json');
+  fs.writeFileSync(v2BundlePath, JSON.stringify(v2Bundle));
+
+  const verifyOk = await runCliSubprocess(['verify', v2BundlePath, '--offline', '--amount', '25000', '--json']);
+  assert.equal(verifyOk.code, 0, verifyOk.stderr);
+  const reportOk = JSON.parse(verifyOk.stdout);
+  assert.equal(reportOk.valid, true);
+  assert.equal(reportOk.checks.find((c) => c.name === 'selective_disclosure').status, 'pass');
+
+  const verifyWrongAmt = await runCliSubprocess(['verify', v2BundlePath, '--offline', '--amount', '25001', '--json']);
+  assert.equal(verifyWrongAmt.code, 3);
+  const reportBad = JSON.parse(verifyWrongAmt.stdout);
+  assert.equal(reportBad.valid, false);
 });

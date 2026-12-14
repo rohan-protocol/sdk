@@ -1,4 +1,4 @@
-import type { AgentSigner } from './identity/did.js';
+﻿import type { AgentSigner } from './identity/did.js';
 import type { RequestIdentityV1 } from './identity/envelope.js';
 import type { RohanAuditBundle } from './identity/bundle.js';
 
@@ -31,11 +31,51 @@ export interface HandshakeCommitmentPayload {
   identity?: RequestIdentityV1;
 }
 
+export interface PolicyV2ProofMetadata {
+  contractAddress: string;
+  circuitName: 'prove_policy_handshake';
+  publicMin: string;
+  publicMax: string;
+  publicCommitment: string;
+  publicCommitmentHex: string;
+  commRandHex?: string;
+  disclosureSaltHex?: string;
+}
+
+export interface PolicyV2StateResponse {
+  success: boolean;
+  contractAddress: string;
+  rawStateHex: string;
+  ledgerParametersHex: string;
+  blockHeight: number | null;
+  lastTxHash: string | null;
+  network: string;
+  fetchedAt: number;
+  cacheTtlMs: number;
+  cacheAgeMs?: number;
+}
+
+export interface PolicyV2SettleRequest {
+  contractAddress: string;
+  circuitName: 'prove_policy_handshake';
+  publicInputs: {
+    agentId: string;
+    intentHash: string;
+    timestamp: number;
+    publicCommitment?: string;
+  };
+  identity: RequestIdentityV1;
+  finalizedTxBase64: string;
+}
+
 export interface HandshakeReceipt {
   success: boolean;
   status: 'confirmed' | 'pending' | 'failed';
+  mode?: string;
   contractAddress: string;
+  circuitName?: string;
   intentHash: string;
+  publicCommitment?: string;
   txHash: string;
   blockHeight?: number | null;
   gasPaidBy?: string;

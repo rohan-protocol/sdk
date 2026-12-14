@@ -1,0 +1,29 @@
+﻿pragma language_version 0.28;
+
+import CompactStandardLibrary;
+
+export ledger sequence_number: Counter;
+export ledger settled_intents: Map<Bytes<32>, Field>;
+
+witness secret_amount(): Uint<64>;
+witness secret_salt(): Field;
+
+export circuit prove_policy_handshake(
+  public_min: Uint<64>,
+  public_max: Uint<64>,
+  public_commitment: Field,
+  intent_hash: Bytes<32>
+): [] {
+  assert(public_min <= public_max, "Invalid policy range");
+  assert(!settled_intents.member(disclose(intent_hash)), "Intent already settled");
+
+  const amount = secret_amount();
+  assert(amount >= public_min, "Amount below minimum");
+  assert(amount <= public_max, "Amount above maximum");
+
+  const computed_commit = transientCommit<Uint<64>>(amount, secret_salt());
+  assert(computed_commit == public_commitment, "Commitment mismatch");
+
+  settled_intents.insert(disclose(intent_hash), disclose(public_commitment));
+  sequence_number.increment(1);
+}

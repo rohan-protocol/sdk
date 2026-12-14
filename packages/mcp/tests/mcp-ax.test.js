@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -28,7 +29,7 @@ function runStdioSession(requests, envOverrides = {}) {
 
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['dist/server.js'], {
-      cwd: path.resolve('.'),
+      cwd: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
       env: { ...process.env, ...envOverrides },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -78,7 +79,7 @@ function runStdioSession(requests, envOverrides = {}) {
   });
 }
 
-test('MCP stdio exposes instructions, resources capability, all 5 annotated tools, rohan://identity, and offline agent status', async (t) => {
+test('MCP stdio exposes instructions, resources capability, all 6 annotated tools, rohan://identity, and offline agent status', async (t) => {
   const temp = createTempIdentityDir();
   t.after(temp.cleanup);
 
@@ -131,9 +132,9 @@ test('MCP stdio exposes instructions, resources capability, all 5 annotated tool
   assert.ok(initRes.instructions.includes('INVALID_SIGNATURE'));
   assert.ok(initRes.instructions.includes('rohan_get_agent_status'));
 
-  // 2. All 5 tools listed with annotations & no top-level anyOf/oneOf in verify schema
+  // 2. All 6 tools listed with annotations & no top-level anyOf/oneOf in verify schema
   const tools = responses.find((r) => r.id === 2).result.tools;
-  assert.equal(tools.length, 5);
+  assert.equal(tools.length, 6);
   for (const tool of tools) {
     assert.ok(tool.description.includes('Usage guidelines:'), `${tool.name} needs usage guidelines`);
     assert.ok(tool.annotations);
@@ -145,6 +146,7 @@ test('MCP stdio exposes instructions, resources capability, all 5 annotated tool
     tools.map((tool) => tool.name),
     [
       'rohan_execute_handshake',
+      'rohan_prove_policy_handshake',
       'rohan_get_ledger_state',
       'rohan_get_transaction_history',
       'rohan_verify_commitment',

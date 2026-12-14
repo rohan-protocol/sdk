@@ -18,6 +18,8 @@ inspect.js
 patch-ws.js
 test_*
 scripts/
+!packages/mcp/scripts/
+!packages/mcp/scripts/copy-assets.mjs
 _archive/
 deploy.log
 shield.log

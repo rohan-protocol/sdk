@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "../../",
+  "sources": ["rohan_policy_v2_map_test.compact", "compiler/zkir-v3-library.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAAA;;;;;;;;;;;;;;;;MAUA,AAAA,sBAkBC;;;;;cAjBC,YAAoB;cACpB,YAAoB;cACpB,mBAAwB;cACxB,aAAsB;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;yCAHtB,YAAoB,+BACpB,YAAoB,+BACpB,mBAAwB,+BACxB,aAAsB;;;;;;;;;8DAHtB,YAAoB;8DACpB,YAAoB;8DACpB,mBAAwB;8DACxB,aAAsB;;;;OAcvB;;;;;;;;GACA;EA7BD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAIA;;;;;;;;;yEAAuC;IACvC;;;;;;;;;;yEAAqD;;;;;;;GAwBpD;EC7BD,AAAA,mBAAA,SAAA;;sDAAA;sDAAA;;;EDOA,AAAA,gBAAkC;;0DAAlC,aAAkC;;;;;;;;;;;;;;GAAA;EAClC,AAAA,cAA6B;;0DAA7B,WAA6B;;;;;;;;;;;;;;GAAA;EAE7B,AAAA,+BAkBC;;kCAjBC,YAAoB;kCACpB,YAAoB;kCACpB,mBAAwB;kCACxB,aAAsB;;4BAEf,YAAU,IAAI,YAAU;qDACvB;;;;;;;;;;;4KAAgC,aAAW;;;;0HAA5B;;UAEjB,QAAwB;4BACvB,QAAM,IAAI,YAAU;4BACpB,QAAM,IAAI,YAAU;UAErB,iBAAkE,2BAAtB,QAAM;;;4BACjD,iBAAe,KAAI,mBAAiB;;IAE3C;;;;;;;;;;2HAAgC,aAAW;;;2HAAY,mBAAiB;;;wEAAzD;UACf,KAAe;IAAf;;;;;;;;;;6FAAA,KAAe;;;;wEAAA;;GAChB;;;;;;;;;;;;;;;;IAxBD;qCAAA;;;;;;;;;;;0GAAuC;KAAA;IACvC;;;;;uCAAA;;;;;;;;;;;;;;;;4GAAqD;;;;;;uCAArD;;;;;;;;;;;;4GAAqD;;;;;;;;;;;;;;uCAArD;;;;;;;;;;;;;;;4GAAqD;;;;;;;;;;;;;;uCAArD;;;;;;;;;;;;;;;;;4GAAqD;;;;;;;;;KAAA;;;;;;;;;;;;;;;;;;;;"
+}

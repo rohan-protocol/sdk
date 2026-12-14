@@ -1,4 +1,4 @@
-# Rohan Protocol (v0.8.3)
+# Rohan Protocol (v0.9.0)
 
 [![NPM Version](https://img.shields.io/npm/v/@rohan-protocol/sdk?style=flat-square&color=blue)](https://www.npmjs.com/package/@rohan-protocol/sdk)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
@@ -8,122 +8,86 @@
 
 > **The Sovereign Privacy & Settlement Layer for Autonomous AI Agents on the Midnight Blockchain.**
 
-Rohan Protocol equips autonomous AI agents with zero-knowledge intent commitments, confidential state transitions, and a complete, verifiable audit lifecycle. Sensitive parameters (budgets, vendor contracts, PII) are strictly canonicalized (RFC 8785) and hashed in client RAM—never exposed on-chain or leaked in LLM context windows.
+Rohan Protocol provides client-side ZKIR v3 range proofs, confidential intent commitments, Ed25519 `did:key` signing, and an offline/on-chain audit lifecycle. Confidential JSON payloads are canonicalized using RFC 8785 JCS and hashed locally; policy proof secrets are processed in a local Node.js worker.
 
----
+## Closed-loop multi-agent architecture
 
-## 🔄 The Closed-Loop Multi-Agent Architecture
+The MCP server exposes complementary settlement and audit workflows:
 
-Rohan Protocol eliminates the classic "dead-end" MCP agent problem by establishing a complete, multi-turn lifecycle between coordinating agents:
+1. **Numeric policy proof (`rohan_prove_policy_handshake`):** proves locally that `publicMin <= secretAmount <= publicMax` using the bundled ZKIR v3 PLONK circuit (`k=9`). The proof is bound to a finalized transaction before submission. `secretEnvVar` (`ROHAN_SECRET_*`) keeps the value out of the model's tool arguments; `dryRun: true` runs local proving without submitting a transaction.
+2. **Confidential digest handshake (`rohan_execute_handshake`):** canonicalizes a JSON payload using RFC 8785 JCS, computes its SHA-256 digest locally, and submits a signed handshake commitment through the relayer. It also supports `dryRun: true`.
 
-```text
-┌───────────────────┐   ┌───────────────────┐   ┌───────────────────┐   ┌───────────────────┐
-│    Agent Alpha    │   │    Agent Beta     │   │    Agent Beta     │   │    Agent Beta     │
-│ (State Mutation)  │   │ (State Inspection)│   │ (History Review)  │   │ (Agreement Audit) │
-└─────────┬─────────┘   └─────────┬─────────┘   └─────────┬─────────┘   └─────────┬─────────┘
-          │                       │                       │                       │
-          │ 1. rohan_execute_handshake│ 2. rohan_get_ledger_state│ 3. rohan_get_transaction_history│ 4. rohan_verify_commitment
-          │    (Confidential Payload)│    (Read Anchored Root) │    (Settlement Receipts) │    (RFC 8785 In-Memory JCS)
-          ▼                       ▼                       ▼                       ▼
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                                 Rohan Protocol Relayer                                 │
-│                     Midnight Preprod L1 Settlement & Paymaster                         │
-└────────────────────────────────────────────────────────────────────────────────────────┘
-```
+The relayer handles submission and sponsorship for live settlements. On-chain confirmation requires network access; local dry runs do not submit transaction bytes.
 
-* **Step 1 — Write (`rohan_execute_handshake`):** Agent Alpha commits an intent. The Relayer verifies proof commitments and anchors the state root on Midnight Preprod L1. The legacy `rohan_zk_handshake` name remains accepted.
-* **Step 2 — Read (`rohan_get_ledger_state`):** Agent Beta inspects the contract's anchored state root, block height, and transaction receipt from cache (0 Gas, <1 ms).
-* **Step 3 — History (`rohan_get_transaction_history`):** Agent Beta lists recorded settlement transactions and receipts (0 Gas).
-* **Step 4 — Verify (`rohan_verify_commitment`):** Agent Beta checks plaintext against its canonical SHA-256 payload digest in local RAM (0 Gas). This is the inner payload digest, not the outer on-chain `intentHash`.
+## MCP tools
 
----
+| Tool | Purpose |
+| --- | --- |
+| `rohan_execute_handshake` | Submit or locally preview a confidential digest handshake. The legacy `rohan_zk_handshake` name is also accepted. |
+| `rohan_prove_policy_handshake` | Create and settle a local ZKIR v3 policy range proof; supports an opt-in dry run. |
+| `rohan_get_ledger_state` | Read the current anchored state, block height, and last transaction hash. |
+| `rohan_get_transaction_history` | Read recent settlement transactions and receipts. |
+| `rohan_verify_commitment` | Verify a plaintext digest or `RohanAuditBundle` locally. |
+| `rohan_get_agent_status` | Report local identity metadata and relayer reachability. |
 
-## 🛠️ The 5 MCP Tools
+## Monorepo packages
 
-| Tool | Category | Gas Cost | Latency | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| `rohan_execute_handshake` | Mutation / Write | Relayer-submitted | ~25s L1 (or <1ms `dryRun`) | Submits a confidential state transition (supports `dryRun: true` and legacy `rohan_zk_handshake` alias). |
-| `rohan_get_ledger_state` | Inspection / Read | Read-only (0 Gas) | <5 ms (15s Cache) | Reads the contract state root, block height, and last transaction hash. |
-| `rohan_get_transaction_history` | Inspection / Read | Read-only (0 Gas) | <5 ms | Lists recent settlement transactions and receipts. |
-| `rohan_verify_commitment` | Audit / Verify | Local RAM (0 Gas) | <1 ms | Checks plaintext against the inner `payloadDigest` via RFC 8785 JCS + SHA-256, or verifies a `RohanAuditBundle`. |
-| `rohan_get_agent_status` | Identity / Status | Read-only (0 Gas) | Local / Relayer ping | Reports the configured `did:key` identity, network, and relayer reachability. |
+* [`@rohan-protocol/sdk`](packages/sdk): Node.js SDK with handshake submission, V2 policy relayer helpers, Ed25519 `did:key` signing, and audit-bundle verification. The `/identity` entry point exposes browser-compatible verification primitives.
+* [`@rohan-protocol/mcp`](packages/mcp): MCP stdio server and `rohan-shield` CLI, including the bundled client-side ZKIR v3 prover.
+* [`@rohan-protocol/webmcp`](packages/webmcp): Browser-native WebMCP shield with zero-width character sanitization.
 
----
+## Documentation and examples
 
-## 📦 Monorepo Packages
-
-* [`@rohan-protocol/sdk`](packages/sdk): Zero-dependency Node.js SDK (`>=20.0.0`) with cryptographic zeroization, Ed25519 `did:key` signing, and `RohanAuditBundle` verification. Browser-safe offline verification primitives are exported via `@rohan-protocol/sdk/identity`. *(Client-side Compact ZK-SNARK proving in WASI Preview 2 is active R&D under RFC-006 / Midnight Grants Milestone 1.)*
-* [`@rohan-protocol/mcp`](packages/mcp): Official Model Context Protocol (MCP) server & CLI (`init`, `status`, `verify`) for Claude Desktop, Cursor, Cline, and Gemini, with local Ed25519 agent identity (`rohan-shield`).
-* [`@rohan-protocol/webmcp`](packages/webmcp): Browser-native WebMCP shield with zero-width character sanitization (V-07).
-
----
-
-## 📚 Documentation
-
-* [Quickstart: Claude, Cursor & Remote MCP](docs/quickstart.md)
+* [Quickstart](docs/quickstart.md)
 * [SDK & A2A Non-Repudiation Guide](docs/sdk-a2a-guide.md)
 * [Architecture & Security Model](docs/architecture-security.md)
 * [API & MCP Tool Reference](docs/api-reference.md)
 * [Examples](examples/)
 
----
+## Quickstart
 
-## 🚀 Quickstart
+### Run a local ZK proof benchmark
 
-### 1. Install SDK
+Requires Node.js 20 or later. This dry run performs local proving and binding; it does not submit a transaction.
 
 ```bash
-npm install @rohan-protocol/sdk
+npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield prove --dry-run --warm
 ```
 
-### 2. Basic SDK Usage (Signed V-08 Handshake & Offline Audit)
+### Install and use the SDK
 
-```ts
+```bash
+npm install @rohan-protocol/sdk@0.9.0
+```
+
+```typescript
 import {
   RohanClient,
   InMemoryEd25519Signer,
   verifyAuditBundle,
 } from '@rohan-protocol/sdk';
 
-// 1. Create a Sovereign Agent Identity (Ed25519 W3C did:key)
 const signer = await InMemoryEd25519Signer.generate();
-const client = new RohanClient({
-  network: 'preprod',
-  signer,
-});
+const client = new RohanClient({ network: 'preprod', signer });
 
-// 2. Inspect on-chain state (Read)
-const state = await client.getLedgerState();
-console.log('Current Root:', state.currentStateRoot, 'Block:', state.blockHeight);
-
-// 3. Submit a signed confidential handshake (Write — agentId defaults to signer.did)
 const deal = { budgetUsd: 75000, approvalCode: 'AUTH-99' };
 const receipt = await client.submitHandshake({
   intent: 'Vendor Purchase Order #1042',
   confidentialPayload: deal,
 });
-console.log('Confirmed TxHash:', receipt.txHash);
-console.log('Inner PayloadDigest:', receipt.payloadDigest);
 
-// 4. Verify AuditBundle & plaintext commitment offline (0 Gas, 0 Network)
 const audit = await verifyAuditBundle(receipt.auditBundle!, deal);
-console.log('Cryptographic match?', audit.valid); // true (payloadMatch, intentBindingValid, signatureValid)
-
+console.log('Valid audit bundle?', audit.valid);
 signer.destroy();
 ```
 
----
+## Security notes
 
-## 🛡️ Security & Zero-Trust Principles
+* **Canonicalization and input bounds:** RFC 8785 JCS; the SDK limits plaintext verification payloads to 256 KB. MCP input validation also applies per-tool bounds.
+* **Policy proof assets:** The MCP build copies policy-v2 circuit, key, and ZKIR files into its `dist` tree. The prover checks the bundled assets against `manifest.sha256.json`. The `bls_midnight_2p9` SRS is fetched from `srs.midnight.network` on cache miss and checked against its pinned size and SHA-256 before use.
+* **Secret handling:** Prefer `secretEnvVar` for confidential policy values. A `did:key` demonstrates control of a key, not KYC identity. JavaScript and V8 cannot guarantee erasure of every transient in-memory copy.
+* **Audit:** `verifyAuditBundle()` validates the supported V1 and policy-proof bundle formats offline. Offline verification does not establish that a transaction was included on-chain.
 
-* **RFC 8785 JSON Canonicalization Scheme (JCS):** Deterministic, cross-platform key sorting and whitespace elimination.
-* **DoS & ReDoS Guarding:** Recursive depth ceiling (max. 32 levels) and RAM payload bounds (max. 256 KB).
-* **Zeroize RAM Sanitation:** Sensitive witnesses and private keys are scrubbed from RAM immediately after commitment derivation.
-* **Optimistic Credit Escrow:** Atomic balance reservations prevent concurrent quota-drain exploits.
-
----
-
-
-## 📜 License
+## License
 
 Apache-2.0. Copyright (c) 2026 Rohan Protocol Authors.

@@ -1,24 +1,31 @@
-import { canonicalizeJson } from '../security/jcs.js';
+﻿import { canonicalizeJson } from '../security/jcs.js';
 import {
   verifyEnvelope,
   type NetworkId,
   type RequestIdentityV1,
   type SignedHandshakeV1,
+  type SupportedHandshakeCircuit,
 } from './envelope.js';
-import type { HandshakeCommitmentPayload, HandshakeReceipt } from '../types.js';
+import type {
+  HandshakeCommitmentPayload,
+  HandshakeReceipt,
+  PolicyV2ProofMetadata,
+} from '../types.js';
 
 export interface RohanAuditBundle {
   schema: 'rohan-audit-bundle/v1';
   agentDid: string;
   network: NetworkId;
   contractAddress: string;
+  circuitName?: SupportedHandshakeCircuit;
   txHash: string;
   blockHeight?: number | null;
   actionSummary?: string;
   intentHash: string;
   payloadDigest?: string;
-  timestamp: number;   // Exact signed timestamp from publicInputs.timestamp
-  settledAt?: number;  // Relayer confirmation timestamp (receipt.timestamp)
+  policyProof?: PolicyV2ProofMetadata;
+  timestamp: number;
+  settledAt?: number;
   identityProof?: RequestIdentityV1;
 }
 
@@ -31,6 +38,8 @@ export interface BuildAuditBundleInput {
   network?: NetworkId;
   actionSummary?: string;
   payloadDigest?: string;
+  circuitName?: SupportedHandshakeCircuit;
+  policyProof?: PolicyV2ProofMetadata;
 }
 
 export interface VerifyAuditBundleOptions {
@@ -69,10 +78,6 @@ async function sha256Hex(text: string): Promise<string> {
     .join('');
 }
 
-/**
- * Computes the canonical RFC 8785 JCS SHA-256 digest ('sha256:<64-hex>') of a plaintext payload.
- * Pure WebCrypto (browser & Node safe).
- */
 export async function computePayloadDigest(payload: Record<string, unknown>): Promise<string> {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new Error('INVALID_PAYLOAD: Plaintext payload must be a non-null object.');
@@ -87,9 +92,6 @@ export async function computePayloadDigest(payload: Record<string, unknown>): Pr
   return `sha256:${hex}`;
 }
 
-/**
- * Seals an action label with an RFC 8785 digest using WebCrypto (isomorphic async).
- */
 export async function sealActionIntentAsync(
   actionSummary: string,
   confidentialPayload?: Record<string, unknown>
@@ -104,9 +106,6 @@ export async function sealActionIntentAsync(
   };
 }
 
-/**
- * Splits a sealed intent string ("Label (digest: sha256:<64-hex>)") into its actionSummary and payloadDigest.
- */
 export function extractSealedIntentParts(intentString: string): {
   actionSummary: string;
   payloadDigest?: string;
@@ -136,9 +135,6 @@ export function extractSealedIntentParts(intentString: string): {
   };
 }
 
-/**
- * Builds a portable, offline-verifiable RohanAuditBundle (v1).
- */
 export function buildAuditBundle(input: BuildAuditBundleInput): RohanAuditBundle {
   const { commitment, receipt } = input;
   const contractAddress = (commitment.contractAddress || receipt.contractAddress)
@@ -152,24 +148,19 @@ export function buildAuditBundle(input: BuildAuditBundleInput): RohanAuditBundle
     agentDid: commitment.identity?.did ?? commitment.publicInputs.agentId,
     network: input.network ?? 'preprod',
     contractAddress,
+    ...(input.circuitName ? { circuitName: input.circuitName } : {}),
     txHash: receipt.txHash,
     ...(receipt.blockHeight !== undefined ? { blockHeight: receipt.blockHeight } : {}),
     ...(input.actionSummary !== undefined ? { actionSummary: input.actionSummary } : {}),
     intentHash,
     ...(payloadDigest ? { payloadDigest } : {}),
+    ...(input.policyProof ? { policyProof: input.policyProof } : {}),
     timestamp: commitment.publicInputs.timestamp,
     ...(receipt.timestamp !== undefined ? { settledAt: receipt.timestamp } : {}),
     ...(commitment.identity ? { identityProof: commitment.identity } : {}),
   };
 }
 
-/**
- * Full-chain offline cryptographic verification:
- * 1. Validates bundle schema.
- * 2. Verifies plaintextPayload -> payloadDigest (RFC 8785 SHA-256).
- * 3. Verifies actionSummary + payloadDigest + agentDid + timestamp -> bundle.intentHash (anti-swap binding).
- * 4. Verifies Ed25519 signature over reconstructed SignedHandshakeV1 envelope.
- */
 export async function verifyAuditBundle(
   bundle: RohanAuditBundle,
   plaintextPayload?: Record<string, unknown>,
@@ -214,6 +205,20 @@ export async function verifyAuditBundle(
     errors.push('INVALID_CONTRACT_ADDRESS: Must be a 64-character hexadecimal string.');
   }
 
+  const envelopeCircuitName: SupportedHandshakeCircuit =
+    bundle.circuitName === 'prove_policy_handshake'
+      ? 'prove_policy_handshake'
+      : 'verify_batched_handshakes';
+
+  if (
+    bundle.circuitName !== undefined &&
+    bundle.circuitName !== 'verify_batched_handshakes' &&
+    bundle.circuitName !== 'prove_policy_handshake'
+  ) {
+    schemaValid = false;
+    errors.push(`UNSUPPORTED_CIRCUIT: Unsupported circuitName "${String(bundle.circuitName)}".`);
+  }
+
   const cleanIntentHash = typeof bundle.intentHash === 'string' ? bundle.intentHash.toLowerCase() : '';
   if (!/^[0-9a-f]{64}$/.test(cleanIntentHash)) {
     schemaValid = false;
@@ -230,7 +235,22 @@ export async function verifyAuditBundle(
     errors.push('INVALID_TX_HASH: txHash is required.');
   }
 
-  // ── 1. Payload <-> payloadDigest verification ─────────────────────────────
+  if (bundle.policyProof !== undefined) {
+    const pp = bundle.policyProof;
+    if (
+      !pp ||
+      typeof pp !== 'object' ||
+      pp.circuitName !== 'prove_policy_handshake' ||
+      !/^[0-9]+$/.test(String(pp.publicMin || '')) ||
+      !/^[0-9]+$/.test(String(pp.publicMax || '')) ||
+      BigInt(pp.publicMin) > BigInt(pp.publicMax) ||
+      !/^[0-9a-fA-F]{64}$/.test(String(pp.publicCommitmentHex || ''))
+    ) {
+      schemaValid = false;
+      errors.push('INVALID_POLICY_PROOF: Malformed policyProof metadata.');
+    }
+  }
+
   let payloadMatch: boolean | null = null;
   let computedPayloadDigest: string | undefined;
   let cleanBundleDigest: string | undefined;
@@ -269,9 +289,25 @@ export async function verifyAuditBundle(
     }
   }
 
-  // ── 2. Cryptographic Binding: actionSummary + payloadDigest -> intentHash ─
   let intentBindingValid: boolean | null = null;
-  if (schemaValid && typeof bundle.actionSummary === 'string' && bundle.actionSummary.length > 0) {
+  if (envelopeCircuitName === 'prove_policy_handshake') {
+    if (
+      schemaValid &&
+      typeof bundle.actionSummary === 'string' &&
+      bundle.actionSummary.length > 0 &&
+      bundle.policyProof &&
+      bundle.identityProof?.nonce
+    ) {
+      const expectedWitness = `${bundle.agentDid}:${bundle.actionSummary}:${bundle.policyProof.publicMin}:${bundle.policyProof.publicMax}:${bundle.timestamp}:${bundle.identityProof.nonce}`;
+      const recomputedIntentHash = await sha256Hex(expectedWitness);
+      intentBindingValid = timingSafeHexEqual(recomputedIntentHash, cleanIntentHash);
+      if (!intentBindingValid) {
+        errors.push(
+          'INTENT_BINDING_MISMATCH: Policy range, actionSummary, or nonce does not match bundle.intentHash.'
+        );
+      }
+    }
+  } else if (schemaValid && typeof bundle.actionSummary === 'string' && bundle.actionSummary.length > 0) {
     const sealedIntent = cleanBundleDigest
       ? `${bundle.actionSummary} (digest: sha256:${cleanBundleDigest})`
       : bundle.actionSummary;
@@ -293,7 +329,6 @@ export async function verifyAuditBundle(
     );
   }
 
-  // ── 3. Ed25519 Envelope Signature Verification ────────────────────────────
   let signatureValid: boolean | null = null;
   if (bundle.identityProof !== undefined) {
     if (!bundle.identityProof || typeof bundle.identityProof !== 'object') {
@@ -312,7 +347,7 @@ export async function verifyAuditBundle(
         did: bundle.agentDid,
         network: bundle.network,
         contractAddress: cleanContract,
-        circuitName: 'verify_batched_handshakes',
+        circuitName: envelopeCircuitName,
         timestamp: bundle.timestamp,
         intentHash: cleanIntentHash,
         nonce: bundle.identityProof.nonce,

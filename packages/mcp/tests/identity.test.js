@@ -40,8 +40,12 @@ test('auto-provisions a persistent identity and reloads the same signer', async 
   assert.equal(created.source, 'auto-provisioned');
   assert.equal(loaded.source, 'filesystem');
   assert.equal(loaded.did, created.did);
-  assert.equal(fs.statSync(temp.directory).mode & 0o777, 0o700);
-  assert.equal(fs.statSync(temp.filePath).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(temp.directory).mode & 0o777, 0o700);
+    if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(temp.filePath).mode & 0o777, 0o600);
+  }
+  }
   assert.equal(fs.statSync(temp.filePath).nlink, 1);
 });
 
@@ -57,7 +61,9 @@ test('concurrent first-run provisioning never overwrites the winning identity', 
 
   assert.equal(first.did, second.did);
   assert.equal(restored.did, first.did);
-  assert.equal(fs.statSync(temp.filePath).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(temp.filePath).mode & 0o777, 0o600);
+  }
 });
 
 test('provisioned keystore permissions stay strict under a restrictive umask', async (t) => {
@@ -69,8 +75,10 @@ test('provisioned keystore permissions stay strict under a restrictive umask', a
   } finally {
     process.umask(previousUmask);
   }
-  assert.equal(fs.statSync(temp.directory).mode & 0o777, 0o700);
-  assert.equal(fs.statSync(temp.filePath).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(temp.directory).mode & 0o777, 0o700);
+    assert.equal(fs.statSync(temp.filePath).mode & 0o777, 0o600);
+  }
 });
 
 test('environment seed takes precedence and malformed explicit seed fails closed', async (t) => {
@@ -114,7 +122,7 @@ test('refuses to replace a corrupted or mismatched keystore', async (t) => {
 });
 
 test('rejects symlinked keystore paths', async (t) => {
-  if (process.platform === 'win32') t.skip('Symlink behavior is platform-dependent on Windows.');
+  if (process.platform === 'win32') { t.skip('Symlink behavior is platform-dependent on Windows.'); return; }
   const temp = createTempKeystorePath();
   t.after(temp.cleanup);
   const target = path.join(temp.directory, 'target.json');

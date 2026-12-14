@@ -1,11 +1,11 @@
-export interface HandshakeIntent {
+﻿export interface HandshakeIntent {
   agentId: string;
   action: string;
   payload: Record<string, unknown>;
 }
 
 export class SemanticFirewall {
-  private static readonly INJECTION_REGEX = 
+  private static readonly INJECTION_REGEX =
     /(?:ignore\s+(all\s+)?previous\s+instructions|system\s*:\s*override|you\s+are\s+now\s+a|assistant\s*:|\[INST\]|<\|im_start\|>|jailbreak|reveal\s+(your|the)\s+secret)/i;
 
   static validate(intent: HandshakeIntent): boolean {
@@ -15,7 +15,9 @@ export class SemanticFirewall {
     if (!intent.action || (
       intent.action !== 'rohan_zk_handshake' &&
       intent.action !== 'rohan_execute_handshake' &&
-      intent.action !== 'verify_batched_handshakes'
+      intent.action !== 'verify_batched_handshakes' &&
+      intent.action !== 'rohan_prove_policy_handshake' &&
+      intent.action !== 'prove_policy_handshake'
     )) {
       return false;
     }

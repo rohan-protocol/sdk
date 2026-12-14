@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.rohan-protocol/mcp",
   "title": "Rohan Protocol MCP",
-  "description": "Stateless zero-knowledge trust gateway and WebMCP shield for AI agents on Midnight.",
-  "version": "0.8.3",
+  "description": "Stateless zero-knowledge trust gateway, client-side ZKIR v3 policy prover, and WebMCP shield for AI agents on Midnight.",
+  "version": "0.9.0",
   "websiteUrl": "https://rohanprotocol.network",
   "repository": {
     "url": "https://github.com/rohan-protocol/sdk",
@@ -14,7 +14,7 @@
     {
       "registryType": "npm",
       "identifier": "@rohan-protocol/mcp",
-      "version": "0.8.3",
+      "version": "0.9.0",
       "transport": {
         "type": "stdio"
       },
@@ -50,6 +50,20 @@
         {
           "name": "ROHAN_API_KEY",
           "description": "Optional relayer API key; keep it in a secret store",
+          "default": "",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "ROHAN_POLICY_V2_CONTRACT_ADDRESS",
+          "description": "Midnight Preprod V2 Range-Policy Contract Address for client-side ZKIR v3 proofs",
+          "default": "68c4804c87b04e78846ff62769b289e2d2920d2cce5b1f087e6d2d32f6ce388a",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "ROHAN_ZK_CACHE_DIR",
+          "description": "Optional cache directory for SHA-256 verified Midnight SRS params (defaults to ~/.cache/rohan/zk-v9)",
           "default": "",
           "isRequired": false,
           "format": "string"
