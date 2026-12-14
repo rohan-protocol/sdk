@@ -1,86 +1,98 @@
-# Quickstart (v0.8.3): Connect Claude or Cursor in 30 Seconds
+# Quickstart (v0.9.0)
 
-Rohan Protocol gives AI agents cryptographic non-repudiation and confidential commitments on **Midnight Network (Preprod, Ledger v9)** with **zero blockchain wallets and zero gas management**.
+Use the local stdio MCP when the MCP server should run on the same host as the client. The SDK and MCP default to the Midnight `preprod` network and the configured Rohan relayer. Live settlement requires the relayer and network to be available.
 
----
+## Install or run the MCP server
 
-## Local Stdio vs. Remote HTTP MCP (Which Should You Use?)
+Requires Node.js 20 or later.
 
-| Mode | Best For | Agent Identity (V-08) | Private Keys |
-| :--- | :--- | :--- | :--- |
-| **Local Stdio MCP** (`@rohan-protocol/mcp`) | Claude Desktop, Cursor, Windsurf, local agent hosts | **Own Sovereign Ed25519 `did:key`** (auto-provisioned locally) | Stays 100% on your machine (`~/.rohan/agent-identity.json`) |
-| **Remote HTTP MCP** (`https://api.rohanprotocol.network/mcp`) | Smithery, Glama, cloud sandboxes without Node.js | Relayer gateway / sandbox mode | Never sent to the remote server |
+```bash
+npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield
+```
 
----
-
-## Setup A: Local Stdio MCP (30-Second Copy-Paste)
-
-You do **not** need to manually generate a key first. On first startup, `@rohan-protocol/mcp` automatically creates a persistent Ed25519 `did:key` at **`~/.rohan/agent-identity.json`** (`0600` file permissions) and signs every handshake locally.
-
-### 1. Paste into Claude Desktop or Cursor (Zero Key Setup)
-
-* **Claude Desktop (macOS):** `~/Library/Application Support/Claude/claude_desktop_config.json`
-* **Claude Desktop (Windows):** `%APPDATA%\Claude\claude_desktop_config.json`
-* **Cursor:** `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global)
+Add this stdio server entry to Claude Desktop, Cursor, or another compatible MCP client:
 
 ```json
 {
   "mcpServers": {
     "rohan-shield": {
       "command": "npx",
-      "args": ["-y", "--package", "@rohan-protocol/mcp@0.8.3", "rohan-shield"],
-      "env": {
-        "ROHAN_CONTRACT_ADDRESS": "585ac0c4448257507d8ffa2a89e2aa00abd86ec9e94bdb6f553bc83e05f4dd0e",
-        "ROHAN_RELAYER_URL": "https://api.rohanprotocol.network/api/v1/handshake"
-      }
+      "args": ["-y", "--package", "@rohan-protocol/mcp@0.9.0", "rohan-shield"]
     }
   }
 }
 ```
 
-### 2. Optional: Initialize and inspect via CLI
+On first startup, the MCP provisions an Ed25519 identity at `~/.rohan/agent-identity.json`. On POSIX systems the directory and file permissions are `0700` and `0600`. Set `ROHAN_AGENT_PRIVATE_KEY` only when intentionally overriding that identity; use a protected environment or secret manager.
 
-Verify your local identity, check relayer reachability, or print the client config from your terminal:
+Useful local setup commands:
 
 ```bash
-npx -y --package @rohan-protocol/mcp@0.8.3 rohan-shield init
-npx -y --package @rohan-protocol/mcp@0.8.3 rohan-shield status
+npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield init
+npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield status
+npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield --help
 ```
 
-### 3. Optional: Explicit key via `ROHAN_AGENT_PRIVATE_KEY` (Docker / CI / Web Generator)
+## Run a local policy proof dry run
 
-Only needed if you run stateless containers or want to pin a specific key generated in our browser-side Agent Identity Generator:
+The CLI exposes local proving in dry-run mode only. It proves and binds a policy transaction but does not submit it to the relayer.
 
-```json
-{
-  "env": {
-    "ROHAN_CONTRACT_ADDRESS": "585ac0c4448257507d8ffa2a89e2aa00abd86ec9e94bdb6f553bc83e05f4dd0e",
-    "ROHAN_RELAYER_URL": "https://api.rohanprotocol.network/api/v1/handshake",
-    "ROHAN_AGENT_PRIVATE_KEY": "<64_HEX_PRIVATE_KEY>"
-  }
+```bash
+npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield prove --dry-run --warm
+```
+
+For a confidential value, set `ROHAN_SECRET_*` in the local MCP host environment using your normal secret-management mechanism, then reference the variable by name:
+
+```text
+rohan-shield prove --dry-run --secret-env ROHAN_SECRET_BUDGET
+```
+
+The CLI defaults to the range `10000..100000` and amount `42500` when no value source is supplied. For tool use through MCP, call `rohan_prove_policy_handshake` with `actionSummary`, `publicMin`, `publicMax`, and exactly one of `secretEnvVar` or `secretAmount`. Prefer `secretEnvVar` when the raw value should not be included in model-visible tool arguments. The local process still handles the secret.
+
+A first run may download the pinned SRS parameters if they are not cached. Configure `ROHAN_ZK_CACHE_DIR` to use a different cache path.
+
+## Submit a confidential handshake with the SDK
+
+```bash
+npm install @rohan-protocol/sdk@0.9.0
+```
+
+```typescript
+import {
+  InMemoryEd25519Signer,
+  RohanClient,
+  verifyAuditBundle,
+} from '@rohan-protocol/sdk';
+
+const signer = await InMemoryEd25519Signer.generate();
+const client = new RohanClient({ network: 'preprod', signer });
+const payload = { vendor: 'Acme', budget: 5000 };
+
+const receipt = await client.submitHandshake({
+  intent: 'Procurement authorization',
+  confidentialPayload: payload,
+});
+
+if (receipt.auditBundle) {
+  const result = await verifyAuditBundle(receipt.auditBundle, payload);
+  if (!result.valid) throw new Error(result.errors.join('; '));
 }
+
+signer.destroy();
 ```
 
-> **Security rule:** Never paste private keys into chat prompts or MCP tool arguments. `ROHAN_AGENT_PRIVATE_KEY` is read exclusively by the local MCP host process.
+## Verify an audit bundle
 
-The local server reads `ROHAN_RELAYER_URL` (set this for a self-hosted relayer), `ROHAN_NETWORK` (`preprod`, `testnet`, or `mainnet`), `ROHAN_CONTRACT_ADDRESS`, `ROHAN_AGENT_PRIVATE_KEY`, and `ROHAN_API_KEY`. Keep key material in the MCP host's secret environment, never in tool arguments.
-
-With Local Stdio MCP, the client computes `payloadDigest = SHA-256(UTF-8(JCS(confidentialPayload)))` using RFC 8785 canonical JSON. It computes the outer `intentHash` locally as SHA-256 of the UTF-8 witness `agentId:sealedActionSummary:{}:timestamp`; the two values are not interchangeable. The hosted Remote HTTP MCP endpoint runs in a sandbox and has a different trust boundary.
-
-## Setup B: Remote MCP (Hosted Sandbox)
-
-For cloud platforms that cannot spawn local npx processes:
-
-- **Streamable HTTP endpoint:** <https://api.rohanprotocol.network/mcp>
-- **Discovery server card:** <https://api.rohanprotocol.network/.well-known/mcp/server-card.json>
-- **Smithery registry:** `rohanprotocol/shield`
-
-## Independently check a transaction
-
-Use the Midnight Preprod Indexer v4 GraphQL API directly, without the Rohan relayer. Remove a leading `0x` from `txHash` before inserting it:
+Offline verification checks bundle structure, supported intent binding and signature data, and optionally the plaintext digest. It does not independently prove that the transaction was included on-chain.
 
 ```bash
-curl -sS -X POST 'https://midnight-preprod.blockfrost.io/api/v0?project_id=<YOUR_BLOCKFROST_TOKEN>' \
-  -H 'content-type: application/json' \
-  --data '{"query":"{ transactions(offset: { hash: \"<TX_HASH_WITHOUT_0x>\" }) { hash protocolVersion block { height hash } } }"}'
+npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield verify ./audit-bundle.json
 ```
+
+For a policy-proof bundle, add `--online` to check the policy-v2 commitment through the configured relayer or an `--indexer-url`. A disclosure check additionally requires the amount and an opening salt from a bundle created with `includeDisclosureSalt: true` or `--salt-hex`.
+
+## Local stdio vs hosted Remote MCP
+
+Local stdio runs the MCP process on your machine and uses its local identity and environment. The hosted endpoint at `https://api.rohanprotocol.network/mcp` is a separate service and trust boundary; do not assume that its data handling is identical to local stdio.
+
+The local server reads `ROHAN_RELAYER_URL`, `ROHAN_NETWORK`, `ROHAN_CONTRACT_ADDRESS`, `ROHAN_POLICY_V2_CONTRACT_ADDRESS`, `ROHAN_AGENT_PRIVATE_KEY`, `ROHAN_API_KEY`, and `ROHAN_ZK_CACHE_DIR` when configured.

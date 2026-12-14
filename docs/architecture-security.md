@@ -1,58 +1,49 @@
-# Architecture & Security Model (v0.8.3)
+# Architecture and Security Model (v0.9.0)
 
-Rohan Protocol separates **confidential business execution** (local RAM) from **immutable state anchoring** (Midnight Network L1) and **gas payment** (Stripe-backed Paymaster Relayer).
+Rohan Protocol separates local input processing and signing from relayer submission and Midnight ledger settlement. The SDK and MCP provide two different workflows: V1 digest handshakes and V2 numeric policy proofs.
 
----
+## V1: confidential digest handshake
 
-### 1. What Happens in Local RAM (Client / MCP Host)
+1. The caller supplies a public `actionSummary` and, optionally, a JSON `confidentialPayload`.
+2. The SDK canonicalizes the payload using RFC 8785 JCS and computes `payloadDigest = SHA-256(UTF-8(JCS(confidentialPayload)))` locally.
+3. The client creates an outer `intentHash` binding the agent, sealed summary, and timestamp. This is separate from the inner payload digest.
+4. When a signer is configured, an Ed25519 `did:key` identity signs the request envelope.
+5. The client sends the commitment and request envelope to the configured relayer. The raw `confidentialPayload` is not part of the V1 relayer request.
 
-1. **Canonicalization (RFC 8785 JCS):** `confidentialPayload` is deterministically serialized (`canonicalizeJson()` with depth guard `<= 32`) so key order never changes hashes.
-2. **Double-Layer Commitment:**
-   * **Inner `payloadDigest`:** `SHA-256(UTF-8(JCS(confidentialPayload)))`, with RFC 8785 JCS — used for auditing plaintext against the commitment.
-   * **Outer `intentHash`:** `SHA-256(UTF-8(agentId:sealedActionSummary:{}:timestamp))` — 32-byte commitment anchored on-chain. It binds the locally sealed action and timestamp; it is not the payload digest.
-   * `MemorySanitizer.withSecureWitness()` overwrites temporary witness byte buffers (`fill(0)`) immediately after hashing.
-3. **V-08 Sovereign Signing:** The client builds a fixed 9-field `SignedHandshakeV1` envelope (`domain`, `version`, `did`, `network`, `contractAddress`, `circuitName`, `timestamp`, `intentHash`, `nonce`), canonicalizes it via RFC 8785, and signs the UTF-8 bytes with Ed25519 (`did:key`).
+`rohan_execute_handshake` supports `dryRun: true` to run local checks and create a commitment without making a relayer submission.
 
----
+## V2: local ZKIR policy proof
 
-### 2. What Hits the Relayer vs. Midnight Preprod L1
+1. The MCP tool validates the public action label and uint64 bounds, then obtains the secret from either `secretAmount` or a local variable named by `secretEnvVar`.
+2. The value is evaluated in a Node.js worker thread using the bundled `rohan_policy_v2` ZKIR v3 circuit (`k=9`). The secret is not intentionally included in the proof-submission request.
+3. The client fetches the policy contract state, creates the proof, and binds it into a finalized transaction.
+4. For a live request, the client sends the finalized transaction and signed request data to the configured relayer for settlement. On `STALE_CONTRACT_STATE`, it refreshes state and retries up to two times.
 
-| Data Element | Leaves Client? | Stored by Relayer (SQLite)? | Written to Midnight L1? |
-| :--- | :---: | :---: | :---: |
-| Private Key (`ROHAN_AGENT_PRIVATE_KEY`) | **Never** | **Never** | **Never** |
-| `confidentialPayload` (Budgets, Deals, PII) | **Never** | **Never** | **Never** |
-| `actionSummary` | Yes (Relayer) | No (only hashed into `intentHash`) | **Never** |
-| `did:key`, `signature`, `nonce`, `timestamp` | Yes (Relayer) | `(did, nonce, timestamp)` in `used_nonces` | Not on-chain in v0.8 |
-| `intentHash` / `stateRoot` (32 bytes) | Yes (Relayer) | Yes (`settlement_history`) | **Yes (Cell 0 `state_root`)** |
+`dryRun: true` stops before relayer settlement. If the SRS cache is empty, the prover may still fetch the pinned SRS parameters; a cold-cache dry run is therefore not guaranteed to be network-silent.
 
-On Midnight Preprod L1 (Ledger v9, Protocol `2001100`), the Relayer invokes `verify_batched_handshakes(previous_root, new_root, proof_commitment, caller_identity, toll_amount)` via native `Midnight.js 5.0.0` + `Proof Server 9.0.0`. Only opaque 32-byte commitments advance on-chain.
+## Trust boundaries and data handling
 
----
+| Component | Responsibility | Boundary |
+| --- | --- | --- |
+| MCP host and local process | Supplies tool inputs, environment variables, identity, and local worker execution. | `secretEnvVar` keeps the raw value out of tool arguments but the MCP process and host can access it. Host logging, model-provider behavior, OS access, and extensions are outside the SDK's control. |
+| SDK / local prover | Canonicalizes and hashes V1 payloads, signs request envelopes, and constructs V2 proofs and transactions. | JavaScript runtime copies may remain in memory; buffer clearing is best effort, not guaranteed cryptographic erasure. |
+| Configured relayer | Receives V1 commitments or V2 proof-bound settlement requests and coordinates submission. | Availability, sponsorship, quotas, logging, and service policy depend on the relayer operator and configuration. |
+| Midnight network | Records settled contract state. | Public inputs and commitments submitted for settlement should be treated as public ledger data. Offline cryptographic verification alone does not establish ledger inclusion. |
 
-### 3. Honest Boundaries: What `did:key` Proves (and What It Does Not)
+## Policy artifact integrity
 
-* **Proof-of-Control, NOT Human KYC:** A W3C `did:key:z6Mk...` (Ed25519 multicodec `0xed01`, verified with strict Base58btc re-encoding anti-malleability) proves mathematically that the caller controls a specific private keypair. It does **not** prove civil identity, corporate KYB, or key revocation without an external Verifiable Credential issuer.
-* **Client Commitments vs. Client-Side ZK-SNARKs:** Client packages (`@rohan-protocol/sdk`, `@rohan-protocol/mcp`, `@rohan-protocol/webmcp`) generate RFC 8785 + SHA-256 commitments in memory without requiring Docker. Compact circuit proving (`verify_batched_handshakes`) currently executes on the Paymaster Relayer + Proof Server `9.0.0`. Client-side Compact ZK-SNARK proving in WASI Preview 2 is our funded R&D milestone under **RFC-006 (Midnight Ecosystem Grant)**.
-* **JavaScript Memory Realism:** Calling `signer.destroy()` wipes retained raw `Uint8Array` private-key bytes (`fill(0)`), but ECMAScript/WebCrypto engines cannot deterministically purge opaque V8/C++ `CryptoKey` handles prior to garbage collection. High-assurance deployments should implement `AgentSigner` backed by KMS/HSM.
-* **LLM Host Visibility:** When invoking Rohan through an LLM chat host (e.g., Claude Desktop), parameters generated inside the chat are visible to that model provider. For zero-provider-visibility workloads, call `@rohan-protocol/sdk` directly from backend code.
+The MCP build bundles the policy-v2 contract code, prover and verifier keys, and ZKIR circuit files. `manifest.sha256.json` pins the bundled files by size and SHA-256; the local key-material provider verifies them before use.
 
----
+The `bls_midnight_2p9` SRS parameters are separately pinned by byte length and SHA-256. They are fetched from `https://srs.midnight.network/bls_midnight_2p9` on a cache miss, verified before use, and stored under `~/.cache/rohan/zk-v9` by default. `ROHAN_ZK_CACHE_DIR` changes the cache location.
 
-### 4. How the Stripe-Paymaster Works (No `$tDUST` Wallets for Customers)
+These integrity checks verify packaged bytes against their manifest and pinned digest; they do not by themselves establish that a circuit, proving system, deployment, relayer, or build process has been independently audited.
 
-1. **Zero Crypto Accounting:** Enterprise customers never buy `$NIGHT`, never hold `$tDUST`, and never manage 24-word seed phrases.
-2. **SaaS Billing (`rohanAuthGate`):** Customers authenticate via standard HTTPS API keys (`x-rohan-api-key`) backed by Stripe subscriptions in SQLite (`api_keys.db`), or use the rate-limited public sandbox tier (`public_read` / optional migration mode).
-3. **Credit-Protection Execution Order (V-08):**
-   ```text
-   Request ➔ 1. identityVerificationGate (DID, Ed25519 Sig, ±5m Skew, Atomic Nonce 409)
-           ➔ 2. rohanAuthGate (Quota / Stripe Subscription Check)
-           ➔ 3. SemanticFirewall + Serialized Queue ➔ Midnight L1 Settlement ($tDUST paid by Relayer)
-   ```
+## Identity and selective disclosure
 
-Invalid signatures (401) or identity mismatches (403) abort before rohanAuthGate — attackers can never drain a customer's paid quota with forged signatures.
+An Ed25519 `did:key` proves control of a corresponding key, not civil identity, KYC, or corporate authorization. `ROHAN_AGENT_PRIVATE_KEY` overrides the locally provisioned identity and must be kept in a secret store. On first startup, the MCP creates `~/.rohan/agent-identity.json` with restrictive POSIX permissions.
 
-### 5. Runtime configuration and hosted boundary
+Policy-proof bundles omit `disclosureSaltHex` by default. The `includeDisclosureSalt` option is an explicit opt-in for an auditor who needs to verify an opening. Sharing the salt can allow brute-force checks over a narrow public range.
 
-The local MCP accepts `ROHAN_RELAYER_URL` (for self-hosting), `ROHAN_NETWORK`, `ROHAN_CONTRACT_ADDRESS`, `ROHAN_AGENT_PRIVATE_KEY`, and `ROHAN_API_KEY`. In **Local Stdio MCP**, hashes and signatures are computed in local process memory. **Remote HTTP MCP** (`https://api.rohanprotocol.network/mcp`) is a separately hosted sandbox and has a different trust boundary.
+## Operational configuration
 
----
+The MCP defaults to `preprod` and supports `ROHAN_RELAYER_URL`, `ROHAN_NETWORK`, `ROHAN_CONTRACT_ADDRESS`, `ROHAN_POLICY_V2_CONTRACT_ADDRESS`, `ROHAN_AGENT_PRIVATE_KEY`, `ROHAN_API_KEY`, and `ROHAN_ZK_CACHE_DIR`. The root V1 and policy-v2 contract defaults are configuration defaults; verify current deployment and relayer status before relying on live settlement.

@@ -1,130 +1,100 @@
+# SDK A2A Guide (v0.9.0)
 
-# SDK A2A Guide (v0.8.3)
+This guide shows how one agent can submit a signed V1 handshake, transfer its audit bundle to another agent, and let the recipient verify the bundle and optional plaintext locally.
 
-When Agent A (Company A) authorizes a purchase, API trigger, or SLA with Agent B (Company B), disputes happen: *"Our agent never authorized that price or payload."*
-
-With `@rohan-protocol/sdk`, Agent A signs a canonical request envelope (`Ed25519` / `did:key`), anchors a commitment on Midnight L1, and hands Agent B a self-contained proof to verify offline.
-
----
-
-## Installation
+## Install
 
 ```bash
-npm install @rohan-protocol/sdk
+npm install @rohan-protocol/sdk@0.9.0
 ```
 
-### Step 1: Agent A Signs & Anchors the Action
+## Agent A: create a signed handshake
+
+`RohanClient.submitHandshake()` accepts `intent` (not `actionSummary`) and an optional JSON `confidentialPayload`. With a signer configured, the SDK signs the request envelope using the signer's Ed25519 `did:key`.
 
 ```typescript
-import {
-  RohanClient,
-  InMemoryEd25519Signer,
-  generateEd25519KeyPair,
-} from '@rohan-protocol/sdk';
+import { InMemoryEd25519Signer, RohanClient } from '@rohan-protocol/sdk';
 
-// Option 1 (v0.8.0+): Standard keypair generation
-const keyPair = await generateEd25519KeyPair();
-const signer = new InMemoryEd25519Signer(keyPair.publicKey, keyPair.privateKey);
-
-// Option 2 (v0.8.3): One-liner helper (or fromPrivateKeyHex in Node.js)
-// const signer = await InMemoryEd25519Signer.generate();
-
+const signer = await InMemoryEd25519Signer.generate();
 const client = new RohanClient({
-  contractAddress: '585ac0c4448257507d8ffa2a89e2aa00abd86ec9e94bdb6f553bc83e05f4dd0e',
-  relayerUrl: 'https://api.rohanprotocol.network',
+  network: 'preprod',
   signer,
-  // Optional for enterprise quota tier: apiKey: process.env.ROHAN_API_KEY
 });
 
 const dealPayload = {
   vendor: 'Acme Compute Corp',
   maxBudgetUsd: 5000,
-  sku: 'H200-CLUSTER-24H',
   orderId: 'PO-2026-8841',
 };
 
-// Plaintext dealPayload stays in local RAM; only commitment hashes leave the machine
 const receipt = await client.submitHandshake({
-  agentId: signer.did,
-  actionSummary: 'Compute Cluster Procurement Authorization',
+  intent: 'Compute cluster procurement authorization',
   confidentialPayload: dealPayload,
 });
 
-console.log('Agent DID:     ', signer.did);
-console.log('L1 TxHash:     ', receipt.txHash);
-console.log('IntentHash:    ', receipt.intentHash);
-console.log('PayloadDigest: ', receipt.payloadDigest);
-```
-
-The SDK computes `payloadDigest = SHA-256(UTF-8(JCS(confidentialPayload)))` locally, with RFC 8785 JCS. The sealed action summary incorporates this inner digest. The outer `intentHash` is locally computed as SHA-256 of the UTF-8 witness `agentId:sealedActionSummary:{}:timestamp`, not the same digest. The plaintext payload stays in the client process.
-
-Local SDK/MCP mode computes and signs in local process memory. The hosted Remote HTTP MCP endpoint at `https://api.rohanprotocol.network/mcp` runs in a sandbox and has a separate trust boundary.
-
-> **Enterprise KMS / HSM support:** Never force raw keys into production code. Implement `AgentSigner` (`{ readonly did: string; sign(message: Uint8Array): Promise<Uint8Array> }`) backed by AWS KMS, GCP KMS, or HashiCorp Vault.
-
-### Step 2: Agent A Sends the RohanAuditBundle to Agent B
-
-Agent A transmits the auditBundle (and the confidential dealPayload over your private B2A API/TLS channel) to Agent B:
-
-```json
-{
-  "schema": "rohan-audit-bundle/v1",
-  "agentDid": "did:key:z6MkkCFLgmYzygPSFZ1pWru5nsYE6M32Hr88ENNU4SMAQSWd",
-  "network": "preprod",
-  "contractAddress": "585ac0c4448257507d8ffa2a89e2aa00abd86ec9e94bdb6f553bc83e05f4dd0e",
-  "txHash": "0x0065a0ba4dd1f53b7b122ce1cc586849b2b0ecb4cc7fadcf4a7478a2a3b2b0899a",
-  "blockHeight": 3432019,
-  "intentHash": "95912977d0f26be105c0cb74ca1141454552c3d543fb098d56c327253a794164",
-  "payloadDigest": "sha256:8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
-  "timestamp": 1794750008224,
-  "identityProof": {
-    "did": "did:key:z6MkkCFLgmYzygPSFZ1pWru5nsYE6M32Hr88ENNU4SMAQSWd",
-    "algorithm": "Ed25519",
-    "signature": "<unpadded_base64url_64_bytes>",
-    "nonce": "<unpadded_base64url_32_bytes>"
-  }
+if (!receipt.auditBundle) {
+  throw new Error('The relayer response did not include an audit bundle.');
 }
+
+console.log('Agent DID:', signer.did);
+console.log('Transaction hash:', receipt.txHash);
+console.log('Payload digest:', receipt.payloadDigest);
+console.log('Audit bundle:', receipt.auditBundle);
+
+signer.destroy();
 ```
 
-### Step 3: Agent B Verifies Offline (`verifyAuditBundle` / `verifyCommitment`)
+The SDK computes the inner `payloadDigest` as SHA-256 of the RFC 8785 JCS canonical JSON. The separate outer `intentHash` binds the agent, sealed intent, and timestamp. The raw payload is not included in the V1 relayer request. Keep the payload available if the recipient must verify it against the digest.
 
-Agent B checks both payload integrity and Ed25519 non-repudiation in local RAM (0 gas, 0 trust in Agent A), plus optional on-chain settlement confirmation:
+## Agent A to Agent B: transfer audit data
+
+Send the audit bundle and, only when needed, the plaintext payload to Agent B over an authenticated channel authorized for that data. The bundle does not contain the plaintext deal by default. Protect the payload independently; an audit bundle is not an encryption mechanism.
+
+The bundle contains verification metadata such as the schema, network, contract address, transaction hash, intent hash, payload digest, and identity proof when available. Do not assume that offline bundle verification alone proves on-chain inclusion.
+
+## Agent B: verify offline
 
 ```typescript
-import {
-  verifyAuditBundle,
-  canonicalizeJson,
-  RohanClient,
-} from '@rohan-protocol/sdk';
-import crypto from 'node:crypto';
+import { verifyAuditBundle } from '@rohan-protocol/sdk';
 
-// A) Full Audit Bundle verification (checks RFC 8785 payloadDigest + Ed25519 signature)
-const audit = await verifyAuditBundle(auditBundle, dealPayload);
-if (!audit.valid) {
-  throw new Error(`Dispute check failed: ${audit.reason}`);
+const result = await verifyAuditBundle(auditBundle, dealPayload);
+if (!result.valid) {
+  throw new Error(result.errors.join('; '));
 }
 
-// B) Manual digest verification (available since v0.8.0 via verifyCommitment / canonicalizeJson)
-const expectedHex = auditBundle.payloadDigest.replace(/^sha256:/, '');
-const computedHex = crypto.createHash('sha256').update(canonicalizeJson(dealPayload)).digest('hex');
-if (computedHex !== expectedHex) {
-  throw new Error('Payload was tampered with!');
-}
-
-// C) Optional read-only check on Midnight Preprod L1 (0 gas)
-const reader = new RohanClient({
-  contractAddress: auditBundle.contractAddress,
-  relayerUrl: 'https://api.rohanprotocol.network',
-});
-const history = await reader.getTransactionHistory(20);
-const isMined = history.transactions.some((tx) => tx.txHash === auditBundle.txHash);
-console.log('Verified & Mined on Midnight L1:', isMined);
+console.log('Bundle, signature, intent binding, and supplied payload verified.');
 ```
 
-Or directly in the terminal:
+If the payload is not available, omit the second argument. The verifier can still validate applicable bundle structure, intent binding, and signature data, but cannot compare the plaintext digest.
 
-```bash
-npx -y --package @rohan-protocol/mcp@0.8.3 rohan-shield verify deal.json audit-bundle.json
+For browser-compatible verification primitives, import from `@rohan-protocol/sdk/identity`:
+
+```typescript
+import { verifyAuditBundle } from '@rohan-protocol/sdk/identity';
 ```
 
----
+The identity subpath avoids static Node.js built-in imports and uses WebCrypto where available. `InMemoryEd25519Signer.fromPrivateKeyHex()` is Node.js-only.
+
+## Check relayer history
+
+The SDK can read the relayer's transaction history:
+
+```typescript
+const history = await client.getTransactionHistory(20);
+const listed = history.transactions.some((tx) => tx.txHash === receipt.txHash);
+console.log('Listed by configured relayer:', listed);
+```
+
+This is a relayer-history lookup, not an independent L1 proof. Use a network/indexer verification method appropriate to the deployed contract when you require independent confirmation.
+
+## V2 policy settlement and audit bundles
+
+`RohanClient` also exposes `getPolicyV2State()` and `submitPolicyV2Transaction(payload)` for the policy-v2 relayer HTTP endpoints. These are HTTP helpers; the local proving workflow is provided by `@rohan-protocol/mcp`.
+
+Policy-proof audit bundles can be verified offline with `verifyAuditBundle()`. If a bundle omits `disclosureSaltHex` (the default), offline verification does not reveal the private amount. Selective disclosure requires the amount and matching salt and should be shared only when intentionally opening the commitment.
+
+## Signing and key custody
+
+`InMemoryEd25519Signer.generate()` is convenient for examples and development. Do not embed private-key material in source code, prompts, tool arguments, or logs. A `did:key` proves control of a key, not human or corporate identity. For managed key custody, provide an `AgentSigner` implementation backed by an approved KMS or HSM.
+
+`signer.destroy()` clears the signer's retained byte array and prevents further signing. JavaScript and WebCrypto cannot guarantee erasure of every transient runtime copy.

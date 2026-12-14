@@ -1,178 +1,115 @@
-# API & MCP Tool Reference (v0.8.3)
+# API and MCP Tool Reference (v0.9.0)
 
-**Local Stdio MCP** runs in the local process: canonicalization, hashing, and Ed25519 signing occur in client memory. **Remote HTTP MCP** (`https://api.rohanprotocol.network/mcp`) runs in a hosted sandbox and is a separate trust boundary.
+This reference describes `@rohan-protocol/mcp@0.9.0` and the public client methods in `@rohan-protocol/sdk@0.9.0`. Local Stdio MCP runs the tool implementation on the host. The separately hosted Remote HTTP MCP endpoint (`https://api.rohanprotocol.network/mcp`) has a different trust boundary.
 
-For a confidential object, the local client computes `payloadDigest = SHA-256(UTF-8(JCS(confidentialPayload)))`, where JCS is RFC 8785 canonical JSON. The outer `intentHash` is SHA-256 over the UTF-8 commitment witness `agentId:sealedActionSummary:{}:timestamp`; it is not the payload digest.
+## Data and trust boundaries
 
-* **Base URL:** `https://api.rohanprotocol.network`
-* **Network:** `midnight-preprod` (Ledger v9, Protocol `2001100`)
-* **Contract Address:** `585ac0c4448257507d8ffa2a89e2aa00abd86ec9e94bdb6f553bc83e05f4dd0e`
+For V1 digest handshakes, the client canonicalizes `confidentialPayload` with RFC 8785 JCS and computes its SHA-256 `payloadDigest` locally. The payload itself is not included in the relayer request. The outer `intentHash` is a distinct commitment; it is not interchangeable with `payloadDigest`.
 
----
+For V2 policy proofs, the numeric secret is evaluated in a local Node.js worker. Prefer `secretEnvVar` to avoid placing the value in model-visible tool arguments. The MCP process still reads and handles that value locally. Live settlement sends a proof-bound finalized transaction and signed request to the configured relayer.
 
-## 1. MCP Tools (4 Core + 1 Local Status Tool)
+## MCP tools
 
-### Tool 1: `rohan_execute_handshake`
-Executes a confidential commitment settlement on Midnight Preprod L1 (`readOnlyHint: false`, `0` gas to caller).
-For a user-requested local preview, set optional `dryRun: true`. It runs firewall and identity checks, computes the signed commitment locally, and returns `settledOnChain: false`, `payloadDigest` when applicable, and `intentHash` without a network call or `txHash`. The default is `false`; do not use dry run for an authorized settlement.
+The server exposes six annotated tools. `rohan://identity` is a read-only resource containing identity and network metadata, not private key material.
 
-**Example Input:**
+### `rohan_execute_handshake`
 
-```json
-{
-  "actionSummary": "Vendor Procurement Authorization",
-  "confidentialPayload": { "vendor": "Acme", "maxBudgetUsd": 5000 },
-  "counterpartyId": "did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH"
-}
-```
+Creates a signed V1 handshake and submits it to the relayer. Set `dryRun: true` only for a requested preview; the preview performs local checks and commitment generation but does not submit a settlement request.
 
-**Dry-run input:** Add `"dryRun": true` only when the user asks to preview, test, or inspect a commitment without settling. The returned `commitment` includes the locally generated `publicInputs` and Ed25519 identity proof when a signer is configured. No relayer submission occurs.
+| Argument | Required | Description |
+| --- | --- | --- |
+| `actionSummary` | Yes | Non-empty, public high-level action label. Keep confidential values out. |
+| `agentId` | No | Agent DID. Defaults to the configured signer's DID; if supplied, it must match. |
+| `confidentialPayload` | No | JSON object canonicalized and hashed locally. |
+| `counterpartyId` | No | Counterparty identifier. |
+| `dryRun` | No | Boolean; defaults to `false`. |
+| `intent` | No | Deprecated alias; `actionSummary` is still required. |
 
-**Example Output:**
+Example:
 
 ```json
 {
-  "status": "success",
-  "agentDid": "did:key:z6MkkCFLgmYzygPSFZ1pWru5nsYE6M32Hr88ENNU4SMAQSWd",
-  "receipt": {
-    "status": "confirmed",
-    "txHash": "0x0065a0ba4dd1f53b7b122ce1cc586849b2b0ecb4cc7fadcf4a7478a2a3b2b0899a",
-    "intentHash": "95912977d0f26be105c0cb74ca1141454552c3d543fb098d56c327253a794164",
-    "payloadDigest": "sha256:8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4"
+  "actionSummary": "Procurement authorization",
+  "confidentialPayload": {
+    "vendor": "Acme",
+    "budget": 5000
   }
 }
 ```
 
-### Tool 2: `rohan_get_ledger_state`
+### `rohan_prove_policy_handshake`
 
-Reads the current anchored on-chain state root (readOnlyHint: true, idempotentHint: true, 0 gas).
+Proves the inclusive uint64 range `publicMin <= secret <= publicMax` with the bundled `rohan_policy_v2` ZKIR v3 circuit (`k=9`), then submits a bound transaction for settlement unless `dryRun` is true.
 
-**Example input:** `{}`  
-**Example output:**
-
-```json
-{
-  "status": "success",
-  "contractAddress": "585ac0c4448257507d8ffa2a89e2aa00abd86ec9e94bdb6f553bc83e05f4dd0e",
-  "currentStateRoot": "95912977d0f26be105c0cb74ca1141454552c3d543fb098d56c327253a794164",
-  "blockHeight": 3432019,
-  "lastTxHash": "f1d8aa3ec1737f617d8281e737c0b71fb559242e49c3709bc1d6236b1f2156cc",
-  "network": "midnight-preprod",
-  "cacheTtlMs": 15000
-}
-```
-
-### Tool 3: `rohan_get_transaction_history`
-
-Lists confirmed L1 settlement records from the relayer index (readOnlyHint: true, idempotentHint: true, 0 gas).
-
-**Example input:** `{ "limit": 2 }`  
-**Example output:**
-
-```json
-{
-  "status": "success",
-  "contractAddress": "585ac0c4448257507d8ffa2a89e2aa00abd86ec9e94bdb6f553bc83e05f4dd0e",
-  "network": "midnight-preprod",
-  "count": 2,
-  "transactions": [
-    {
-      "txHash": "0x0065a0ba4dd1f53b7b122ce1cc586849b2b0ecb4cc7fadcf4a7478a2a3b2b0899a",
-      "stateRoot": "95912977d0f26be105c0cb74ca1141454552c3d543fb098d56c327253a794164",
-      "intentHash": "95912977d0f26be105c0cb74ca1141454552c3d543fb098d56c327253a794164",
-      "blockHeight": 3432019,
-      "status": "confirmed",
-      "timestamp": 1794750008224
-    }
-  ]
-}
-```
-
-### Tool 4: `rohan_verify_commitment`
-
-Locally verifies plaintext against the inner payloadDigest using RFC 8785 JCS + SHA-256 (readOnlyHint: true, openWorldHint: false, 0 network, 0 gas).
-
-**Example input:**
-
-```json
-{
-  "payload": { "vendor": "Acme", "maxBudgetUsd": 5000 },
-  "expectedDigest": "sha256:8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4"
-}
-```
-
-**Example output:**
-
-```json
-{
-  "status": "success",
-  "valid": true,
-  "match": true,
-  "expectedDigest": "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
-  "computedDigest": "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4",
-  "algorithm": "SHA-256 (RFC 8785 JCS)"
-}
-```
-
-### Tool 5: `rohan_get_agent_status` [Local Stdio MCP / v0.8.3]
-
-Returns real runtime identity and connectivity telemetry (readOnlyHint: true, 0 gas). (Also exposed as MCP Resource rohan://identity.)
-
-**Example input:** `{}`  
-**Example output:**
-
-```json
-{
-  "status": "success",
-  "mode": "local-sovereign",
-  "agentDid": "did:key:z6MkkCFLgmYzygPSFZ1pWru5nsYE6M32Hr88ENNU4SMAQSWd",
-  "signingMode": "Ed25519",
-  "network": "midnight-preprod",
-  "relayerHealthy": true,
-  "currentBlockHeight": 3432019
-}
-```
-
-### 2. Relayer HTTP Endpoints
-
-| Endpoint | Method | Auth / Rate Limit | Description |
-| --- | --- | --- | --- |
-| `/api/v1/handshake` | `POST` | V-08 identity (optional/required) + optional API key | Unary L1 settlement |
-| `/api/v1/handshake/stream` | `POST` | V-08 identity + optional API key | Chunked NDJSON lifecycle telemetry stream |
-| `/api/v1/ledger-state` | `GET` | Public read (20 req/s) | Current L1 stateRoot & blockHeight |
-| `/api/v1/transactions` | `GET` | Public read (20 req/s) | Confirmed settlement history (`?limit=1..50`) |
-| `/health` | `GET` | Public | 200 OK when ready; 503 while syncing |
-| `/mcp` | `POST` | Public / Sandbox | Streamable HTTP Remote MCP |
-| `/.well-known/mcp/server-card.json` | `GET` | Public | Static discovery card (Smithery / Glama) |
-
-### 3. Error Codes (HTTP & MCP)
-
-| Status | Error Code | Cause & Recovery |
+| Argument | Required | Description |
 | --- | --- | --- |
-| 400 | `INVALID_IDENTITY_ENVELOPE` / `MALFORMED_DID` | Invalid `did:key` (0xed01 / non-canonical Base58btc), padded Base64URL, or malformed intentHash |
-| 401 | `UNAUTHORIZED` | Unsigned request sent when `RELAYER_AUTH_MODE=required` |
-| 401 | `INVALID_SIGNATURE` | Ed25519 signature verification failed (rejected before credit deduction) |
-| 401 | `STALE_TIMESTAMP` | Request timestamp outside ±5 minutes clock-skew window — rebuild & re-sign |
-| 403 | `IDENTITY_MISMATCH` | `publicInputs.agentId` does not match `identity.did` |
-| 409 | `REPLAY_DETECTED` | (`did`, `nonce`) already consumed in durable SQLite store — do not reuse nonces; check `GET /api/v1/transactions` |
-| 503 | Service Unavailable | Relayer booting / syncing Midnight DUST projections |
+| `actionSummary` | Yes | Non-empty public action label; do not include secret values. |
+| `publicMin`, `publicMax` | Yes | Inclusive uint64 bounds as decimal strings. |
+| `secretEnvVar` or `secretAmount` | Exactly one | Local environment variable name matching `^ROHAN_SECRET_[A-Z0-9_]{1,48}$`, or a uint64 decimal string. |
+| `agentId`, `counterpartyId` | No | Agent DID and counterparty identifier. |
+| `contractAddress` | No | Optional 64-hex-character policy contract address. |
+| `dryRun` | No | Prove and bind locally without relayer settlement. A cold SRS cache may require a verified parameter download. |
+| `includeDisclosureSalt` | No | Defaults to false. Opt-in only when an auditor needs an opening; sharing the salt can expose narrow ranges to brute-force checks. |
 
-### Environment variables (Local Stdio MCP)
+The tool automatically retries up to two times after `409 STALE_CONTRACT_STATE`, fetching fresh contract state before re-proving. When the MCP client supplies a progress token, the tool emits progress notifications.
+
+### Read and verification tools
+
+| Tool | Purpose |
+| --- | --- |
+| `rohan_get_ledger_state` | Reads the current V1 ledger state through the relayer. |
+| `rohan_get_transaction_history` | Reads settlement history; `limit` defaults to 10 and is capped at 50. |
+| `rohan_verify_commitment` | Locally verifies a plaintext payload against its inner digest, or verifies a `RohanAuditBundle`. An offline verification result is not proof of on-chain inclusion. |
+| `rohan_get_agent_status` | Reports active identity metadata, configured contracts, and relayer reachability. |
+
+## CLI
+
+The CLI is installed with the MCP package:
+
+```bash
+npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield init
+npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield status
+npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield prove --dry-run [--warm] [--min N] [--max N] [--amount N | --secret-env ROHAN_SECRET_NAME] [--json]
+npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield verify <audit-bundle.json> [--online | --offline] [--relayer-url URL | --indexer-url URL] [--amount N | --secret-env ROHAN_SECRET_NAME] [--salt-hex HEX] [--json]
+npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield verify <payload.json> <audit-bundle.json|sha256-digest>
+```
+
+`prove` requires `--dry-run`; live V2 settlement is available through the MCP tool. `verify <bundle> --online` checks the on-chain policy-v2 commitment for a policy-proof bundle. For selective disclosure, supply the amount and the matching salt; bundles omit the salt unless it was explicitly requested when creating the proof.
+
+## SDK and relayer endpoints
+
+`RohanClient` provides these HTTP operations using the configured relayer origin:
+
+| Method | HTTP endpoint | Purpose |
+| --- | --- | --- |
+| `submitHandshake()` | `POST /api/v1/handshake` | Submit a V1 handshake commitment. |
+| `getLedgerState()` | `GET /api/v1/ledger-state` | Read current V1 ledger state. |
+| `getTransactionHistory(limit?)` | `GET /api/v1/transactions?limit=...` | Read settlement history; limit is clamped to 1-50. |
+| `getPolicyV2State()` | `GET /api/v1/contracts/policy-v2/state` | Fetch raw policy-v2 state and ledger parameters. |
+| `submitPolicyV2Transaction(payload)` | `POST /api/v1/handshake/zk-settle` | Submit a policy-v2 finalized transaction request. |
+
+`verifyCommitment(payload, expectedDigest)` and `verifyAuditBundle(bundle, payload?)` perform local verification.
+
+## Configuration
 
 | Variable | Purpose |
 | --- | --- |
-| `ROHAN_RELAYER_URL` | Handshake endpoint; configure this for a self-hosted relayer. |
-| `ROHAN_NETWORK` | `preprod`, `testnet`, or `mainnet`. |
-| `ROHAN_CONTRACT_ADDRESS` | Contract address used for commitments and reads. |
-| `ROHAN_AGENT_PRIVATE_KEY` | Optional 64-hex-character Ed25519 seed; use a secret store and never pass it to tools. |
-| `ROHAN_API_KEY` | Optional relayer API key. |
+| `ROHAN_RELAYER_URL` | Relayer handshake URL; defaults to `https://api.rohanprotocol.network/api/v1/handshake`. |
+| `ROHAN_NETWORK` | `preprod`, `testnet`, or `mainnet`; defaults to `preprod`. |
+| `ROHAN_CONTRACT_ADDRESS` | Optional V1 contract address override. |
+| `ROHAN_POLICY_V2_CONTRACT_ADDRESS` | Optional MCP policy-v2 contract address override. |
+| `ROHAN_AGENT_PRIVATE_KEY` | Optional 32-byte Ed25519 seed as 64 hex characters; overrides the local keystore. |
+| `ROHAN_API_KEY` | Optional relayer API key. Keep it in the MCP host's secret store. |
+| `ROHAN_ZK_CACHE_DIR` | Optional directory for cached, integrity-checked SRS parameters. |
+| `ROHAN_SECRET_*` | Local uint64 environment values referenced by `secretEnvVar` or `--secret-env`. |
 
-### Independently verify a `txHash`
+## Common policy errors
 
-Query the Midnight Preprod Indexer v4 GraphQL API directly, without relying on Rohan's relayer. Strip a leading `0x` from the transaction hash:
-
-```bash
-curl -sS -X POST 'https://midnight-preprod.blockfrost.io/api/v0?project_id=<YOUR_BLOCKFROST_TOKEN>' \
-  -H 'content-type: application/json' \
-  --data '{"query":"{ transactions(offset: { hash: \"<TX_HASH_WITHOUT_0x>\" }) { hash protocolVersion block { height hash } } }"}'
-```
+| Code | Meaning and recovery |
+| --- | --- |
+| `INVALID_ARGUMENTS` | Check required fields, uint64 decimal syntax, and the exclusive secret source. |
+| `POLICY_VIOLATION` | The local secret does not satisfy the public range. Do not echo it into prompts or logs. |
+| `MISSING_SECRET_ENV` | Set the referenced `ROHAN_SECRET_*` variable in the MCP host environment. |
+| `SECRET_ENV_RATE_LIMITED` | Repeated failed probes for that variable are temporarily blocked; wait before retrying. |
+| `STALE_CONTRACT_STATE` | State changed before settlement; the policy tool refreshes and retries up to two times. |
+| `RELAYER_BUSY` / `RATE_LIMITED` | Relayer capacity or sponsorship quota is unavailable; follow the returned `recoveryAction`. |
