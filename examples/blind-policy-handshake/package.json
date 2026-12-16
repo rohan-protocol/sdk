@@ -1,0 +1,22 @@
+﻿{
+  "name": "rohan-blind-policy-handshake",
+  "version": "1.0.0",
+  "description": "Clone & Run in 60s: Client-side ZKIR v3 blind range proof via @rohan-protocol/mcp (secretEnvVar), gasless Midnight Preprod settlement, and offline/L1 audit verification.",
+  "type": "module",
+  "scripts": {
+    "start": "tsx index.ts",
+    "dry-run": "tsx index.ts --dry-run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@rohan-protocol/mcp": "^0.9.0",
+    "@rohan-protocol/sdk": "^0.9.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.16.0",
+    "typescript": "^5.5.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

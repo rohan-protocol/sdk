@@ -1,7 +1,7 @@
 import { LlmAgent, MCPToolset } from '@google/adk';
 
 /**
- * Google Agent Development Kit (ADK) — TypeScript Reference Implementation (v0.8.3)
+ * Google Agent Development Kit (ADK) — TypeScript Reference Implementation (v0.9.0)
  * Demonstrates Ed25519 did:key request signing, local RFC 8785 SHA-256 commitments,
  * and gas-free Midnight Preprod (Ledger v9) anchoring via @rohan-protocol/mcp.
  */
@@ -22,7 +22,7 @@ export async function initializeRohanAgent(): Promise<{
     type: 'StdioConnectionParams',
     serverParams: {
       command: 'npx',
-      args: ['-y', '--package', '@rohan-protocol/mcp@0.8.3', 'rohan-shield'],
+      args: ['-y', '--package', '@rohan-protocol/mcp@0.9.0', 'rohan-shield'],
       env: {
         ...baseEnv,
         ROHAN_NETWORK: process.env.ROHAN_NETWORK || 'preprod',

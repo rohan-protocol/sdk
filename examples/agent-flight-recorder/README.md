@@ -5,7 +5,7 @@ bundle to Midnight L1 **before** every expensive tool or API call. If the call l
 fails, is disputed, or needs auditing, the bundle proves exactly what was requested
 and when.
 
-Built with `@rohan-protocol/sdk@0.8.3`.
+Built with `@rohan-protocol/sdk@0.9.0`.
 
 ---
 
@@ -66,7 +66,7 @@ API result: {
 | File | Purpose |
 |------|---------|
 | `index.ts` | `FlightRecorder` class + demo expensive API call |
-| `package.json` | `@rohan-protocol/sdk@0.8.3` + `tsx` runner |
+| `package.json` | `@rohan-protocol/sdk@0.9.0` + `tsx` runner |
 | `tsconfig.json` | TypeScript config (ES2022, ESM) |
 
 ---

@@ -1,5 +1,5 @@
 """
-Google Agent Development Kit (ADK) — Privacy-Preserving Agent with Rohan Protocol (v0.8.3)
+Google Agent Development Kit (ADK) — Privacy-Preserving Agent with Rohan Protocol (v0.9.0)
 Demonstrates Ed25519 did:key request signing, local RFC 8785 SHA-256 commitments,
 and gas-free Midnight Preprod (Ledger v9) anchoring via @rohan-protocol/mcp.
 """
@@ -29,7 +29,7 @@ def create_rohan_shielded_agent() -> LlmAgent:
         connection_params=StdioConnectionParams(
             server_params=StdioServerParameters(
                 command="npx",
-                args=["-y", "--package", "@rohan-protocol/mcp@0.8.3", "rohan-shield"],
+                args=["-y", "--package", "@rohan-protocol/mcp@0.9.0", "rohan-shield"],
                 env=env_vars,
             )
         )
@@ -54,5 +54,5 @@ def create_rohan_shielded_agent() -> LlmAgent:
 root_agent = create_rohan_shielded_agent()
 
 if __name__ == "__main__":
-    print("🛡️ Google ADK Agent initialized with Rohan Protocol MCP (v0.8.3).")
+    print("🛡️ Google ADK Agent initialized with Rohan Protocol MCP (v0.9.0).")
     print("   Run interactively with: adk web examples/google-adk  (or adk run examples/google-adk)")
