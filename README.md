@@ -1,10 +1,16 @@
-# Rohan Protocol (v0.9.0)
 
+# 🛡️ Rohan Protocol (`v0.9.0`)
 
-[![Midnight Network](https://img.shields.io/badge/Midnight-Preprod-purple?style=flat-square)](https://midnight.network)
-[![Rohan Shield MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/rohan-protocol/sdk/badges/score.svg)](https://glama.ai/mcp/servers/rohan-protocol/sdk)
-[![Rohan Protocol MCP on mcprush](https://mcprush.com/badge/rohan-protocol-mcp/score.svg)](https://mcprush.com/to/rohan-protocol-mcp?ref=badge)
+### Client-side ZKIR v3 policy proofs and confidential settlement for AI agents on Midnight
 
+**Prove a numeric policy locally (`publicMin <= secret <= publicMax`), keep the raw value out of model-visible tool arguments with `secretEnvVar`, and submit a proof-bound transaction through the configured relayer.**
+
+[![NPM @rohan-protocol/mcp](https://img.shields.io/npm/v/@rohan-protocol/mcp?style=flat-square&color=black&label=%40rohan-protocol%2Fmcp)](https://www.npmjs.com/package/@rohan-protocol/mcp)
+[![Glama MCP Server](https://glama.ai/mcp/servers/rohan-protocol/sdk/badges/score.svg)](https://glama.ai/mcp/servers/rohan-protocol/sdk)
+[![MCP Rush](https://mcprush.com/badge/rohan-protocol-mcp/score.svg)](https://mcprush.com/to/rohan-protocol-mcp?ref=badge)
+[![Midnight Network](https://img.shields.io/badge/Midnight-Preprod-8A2BE2?style=flat-square)](https://midnight.network/)
+
+[Benchmark](#local-policy-proof-benchmark) · [Why Rohan](#why-rohan) · [MCP tools](#mcp-tools) · [Client setup](#mcp-client-setup) · [Architecture](#architecture) · [Security](#security-and-technical-boundaries)
 > **The Sovereign Privacy & Settlement Layer for Autonomous AI Agents on the Midnight Blockchain.**
 
 Rohan Protocol provides client-side ZKIR v3 range proofs, confidential intent commitments, Ed25519 `did:key` signing, and an offline/on-chain audit lifecycle. Confidential JSON payloads are canonicalized using RFC 8785 JCS and hashed locally; policy proof secrets are processed in a local Node.js worker.
