@@ -85,7 +85,7 @@ async function main() {
     console.log(offlineAudit);
     console.log(`\nSaved ${bundlePath}`);
     console.log('Counterpart on-chain check:');
-    console.log('  npx -y --package=@rohan-protocol/mcp@0.9.0 rohan-shield verify ./audit-bundle.json --online');
+    console.log('  npx -y --package=@rohan-protocol/mcp@0.9.1 rohan-shield verify ./audit-bundle.json --online');
   } finally {
     await mcpClient.close();
   }

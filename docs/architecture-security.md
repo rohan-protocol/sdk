@@ -1,4 +1,4 @@
-# Architecture and Security Model (v0.9.0)
+# Architecture and Security Model (v0.9.1)
 
 Rohan Protocol separates local input processing and signing from relayer submission and Midnight ledger settlement. The SDK and MCP provide two different workflows: V1 digest handshakes and V2 numeric policy proofs.
 

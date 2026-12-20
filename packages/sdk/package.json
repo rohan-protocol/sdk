@@ -1,6 +1,6 @@
 {
   "name": "@rohan-protocol/sdk",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Enterprise Node.js SDK for zero-knowledge agent handshakes on Midnight Blockchain",
   "repository": {
     "type": "git",

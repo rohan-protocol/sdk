@@ -1,4 +1,4 @@
-# @rohan-protocol/mcp (v0.9.0)
+# @rohan-protocol/mcp (v0.9.1)
 
 Local stdio Model Context Protocol server and `rohan-shield` CLI for signed handshake commitments, client-side ZKIR v3 policy proofs, ledger reads, and audit verification.
 
@@ -7,7 +7,7 @@ Local stdio Model Context Protocol server and `rohan-shield` CLI for signed hand
 Run the MCP server with Node.js 20 or later:
 
 ```bash
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield
 ```
 
 With no CLI arguments, `rohan-shield` starts the MCP JSON-RPC server over stdio. On first startup it provisions an Ed25519 identity at `~/.rohan/agent-identity.json`; on POSIX systems the directory and file permissions are `0700` and `0600`.
@@ -19,7 +19,7 @@ Example Claude Desktop or Cursor configuration:
   "mcpServers": {
     "rohan-shield": {
       "command": "npx",
-      "args": ["-y", "--package", "@rohan-protocol/mcp@0.9.0", "rohan-shield"]
+      "args": ["-y", "--package", "@rohan-protocol/mcp@0.9.1", "rohan-shield"]
     }
   }
 }
@@ -58,12 +58,12 @@ By default, the tool omits `disclosureSaltHex`. Set `includeDisclosureSalt: true
 ## CLI
 
 ```text
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield init
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield status
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield prove --dry-run [--warm] [--min N] [--max N] [--amount N | --secret-env ROHAN_SECRET_NAME] [--json]
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield verify <audit-bundle.json> [--online | --offline] [--relayer-url URL | --indexer-url URL] [--amount N | --secret-env ROHAN_SECRET_NAME] [--salt-hex HEX] [--json]
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield verify <payload.json> <audit-bundle.json|sha256-digest>
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield --help
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield init
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield status
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield prove --dry-run [--warm] [--min N] [--max N] [--amount N | --secret-env ROHAN_SECRET_NAME] [--json]
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield verify <audit-bundle.json> [--online | --offline] [--relayer-url URL | --indexer-url URL] [--amount N | --secret-env ROHAN_SECRET_NAME] [--salt-hex HEX] [--json]
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield verify <payload.json> <audit-bundle.json|sha256-digest>
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield --help
 ```
 
 `prove` requires `--dry-run`; it performs local proving and binding and sends no transaction. A successful dry run exits with status 0, runtime errors with 1, invalid arguments with 2, and policy violations with 3. Live policy settlement is available through the MCP tool.

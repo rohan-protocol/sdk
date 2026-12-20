@@ -65,7 +65,8 @@ parentPort.on('message', async (msg: ProveWorkerRequest) => {
 
     const publicCommitment = compactRuntime.transientCommit(UINT64_TYPE, secretAmount, secretSalt);
     const commitmentBytes = compactRuntime.bigIntToValue(publicCommitment)[0];
-    const publicCommitmentHex = Buffer.from(commitmentBytes).toString('hex').toLowerCase();
+    const publicCommitmentHex = Buffer.from(commitmentBytes).toString('hex').toLowerCase().padEnd(64, '0');
+    if (!/^[0-9a-f]{64}$/.test(publicCommitmentHex)) throw new Error('INVALID_COMMITMENT_ENCODING');
     const intentHashBytes = new Uint8Array(Buffer.from(input.intentHashHex, 'hex'));
 
     const ContractCtor = await getContractCtor(assetsDir);

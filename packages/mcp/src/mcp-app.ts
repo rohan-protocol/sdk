@@ -527,6 +527,23 @@ export function createRohanMcpServer(options: CreateRohanMcpServerOptions): Serv
         );
       }
       const effectiveAgentId = identity.agentId;
+
+      // Deterministic leak check: block if resolved secret value (>= 3 digits, != bounds) appears in public fields
+      const secretDigits = parsed.secretAmount;
+      if (secretDigits.length >= 3 && secretDigits !== parsed.publicMin && secretDigits !== parsed.publicMax) {
+        const secretTokenRegex = new RegExp(`(?<!\\d)${secretDigits}(?!\\d)`);
+        if (
+          secretTokenRegex.test(parsed.actionSummary) ||
+          (typeof args.counterpartyId === 'string' && secretTokenRegex.test(args.counterpartyId))
+        ) {
+          return buildErrorResult(
+            'SECRET_LEAK_IN_ACTION_SUMMARY',
+            'Public fields (actionSummary or counterpartyId) must not contain the confidential secret value.',
+            false,
+            'Keep actionSummary generic without confidential figures (e.g. "Vendor Escrow Budget Compliance") and retry.',
+          );
+        }
+      }
       const targetContract = (parsed.contractAddress || policyV2ContractAddress)
         .replace(/^0x/i, '')
         .toLowerCase();

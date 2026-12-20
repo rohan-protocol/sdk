@@ -1,6 +1,6 @@
-# API and MCP Tool Reference (v0.9.0)
+# API and MCP Tool Reference (v0.9.1)
 
-This reference describes `@rohan-protocol/mcp@0.9.0` and the public client methods in `@rohan-protocol/sdk@0.9.0`. Local Stdio MCP runs the tool implementation on the host. The separately hosted Remote HTTP MCP endpoint (`https://api.rohanprotocol.network/mcp`) has a different trust boundary.
+This reference describes `@rohan-protocol/mcp@0.9.1` and the public client methods in `@rohan-protocol/sdk@0.9.1`. Local Stdio MCP runs the tool implementation on the host. The separately hosted Remote HTTP MCP endpoint (`https://api.rohanprotocol.network/mcp`) has a different trust boundary.
 
 ## Data and trust boundaries
 
@@ -67,11 +67,11 @@ The tool automatically retries up to two times after `409 STALE_CONTRACT_STATE`,
 The CLI is installed with the MCP package:
 
 ```bash
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield init
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield status
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield prove --dry-run [--warm] [--min N] [--max N] [--amount N | --secret-env ROHAN_SECRET_NAME] [--json]
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield verify <audit-bundle.json> [--online | --offline] [--relayer-url URL | --indexer-url URL] [--amount N | --secret-env ROHAN_SECRET_NAME] [--salt-hex HEX] [--json]
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield verify <payload.json> <audit-bundle.json|sha256-digest>
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield init
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield status
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield prove --dry-run [--warm] [--min N] [--max N] [--amount N | --secret-env ROHAN_SECRET_NAME] [--json]
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield verify <audit-bundle.json> [--online | --offline] [--relayer-url URL | --indexer-url URL] [--amount N | --secret-env ROHAN_SECRET_NAME] [--salt-hex HEX] [--json]
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield verify <payload.json> <audit-bundle.json|sha256-digest>
 ```
 
 `prove` requires `--dry-run`; live V2 settlement is available through the MCP tool. `verify <bundle> --online` checks the on-chain policy-v2 commitment for a policy-proof bundle. For selective disclosure, supply the amount and the matching salt; bundles omit the salt unless it was explicitly requested when creating the proof.

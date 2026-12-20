@@ -1,4 +1,4 @@
-# Quickstart (v0.9.0)
+# Quickstart (v0.9.1)
 
 Use the local stdio MCP when the MCP server should run on the same host as the client. The SDK and MCP default to the Midnight `preprod` network and the configured Rohan relayer. Live settlement requires the relayer and network to be available.
 
@@ -7,7 +7,7 @@ Use the local stdio MCP when the MCP server should run on the same host as the c
 Requires Node.js 20 or later.
 
 ```bash
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield
 ```
 
 Add this stdio server entry to Claude Desktop, Cursor, or another compatible MCP client:
@@ -17,7 +17,7 @@ Add this stdio server entry to Claude Desktop, Cursor, or another compatible MCP
   "mcpServers": {
     "rohan-shield": {
       "command": "npx",
-      "args": ["-y", "--package", "@rohan-protocol/mcp@0.9.0", "rohan-shield"]
+      "args": ["-y", "--package", "@rohan-protocol/mcp@0.9.1", "rohan-shield"]
     }
   }
 }
@@ -28,9 +28,9 @@ On first startup, the MCP provisions an Ed25519 identity at `~/.rohan/agent-iden
 Useful local setup commands:
 
 ```bash
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield init
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield status
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield --help
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield init
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield status
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield --help
 ```
 
 ## Run a local policy proof dry run
@@ -38,7 +38,7 @@ npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield --help
 The CLI exposes local proving in dry-run mode only. It proves and binds a policy transaction but does not submit it to the relayer.
 
 ```bash
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield prove --dry-run --warm
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield prove --dry-run --warm
 ```
 
 For a confidential value, set `ROHAN_SECRET_*` in the local MCP host environment using your normal secret-management mechanism, then reference the variable by name:
@@ -54,7 +54,7 @@ A first run may download the pinned SRS parameters if they are not cached. Confi
 ## Submit a confidential handshake with the SDK
 
 ```bash
-npm install @rohan-protocol/sdk@0.9.0
+npm install @rohan-protocol/sdk@0.9.1
 ```
 
 ```typescript
@@ -86,7 +86,7 @@ signer.destroy();
 Offline verification checks bundle structure, supported intent binding and signature data, and optionally the plaintext digest. It does not independently prove that the transaction was included on-chain.
 
 ```bash
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield verify ./audit-bundle.json
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield verify ./audit-bundle.json
 ```
 
 For a policy-proof bundle, add `--online` to check the policy-v2 commitment through the configured relayer or an `--indexer-url`. A disclosure check additionally requires the amount and an opening salt from a bundle created with `includeDisclosureSalt: true` or `--salt-hex`.

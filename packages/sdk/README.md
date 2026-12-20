@@ -1,11 +1,11 @@
-# @rohan-protocol/sdk (v0.9.0)
+# @rohan-protocol/sdk (v0.9.1)
 
 TypeScript/JavaScript client for handshake commitments, policy-v2 relayer endpoints, Ed25519 `did:key` request signing, ledger-state reads, and `RohanAuditBundle` verification.
 
 ## Installation
 
 ```bash
-npm install @rohan-protocol/sdk@0.9.0
+npm install @rohan-protocol/sdk@0.9.1
 ```
 
 The root SDK entry point has no external runtime dependencies. The package also exports `@rohan-protocol/sdk/identity` for identity, signed-envelope, audit-bundle, and canonicalization APIs. That subpath avoids static Node.js built-in imports and is suitable for browser use with WebCrypto; `InMemoryEd25519Signer.fromPrivateKeyHex()` requires Node.js crypto support.

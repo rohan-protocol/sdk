@@ -1,11 +1,11 @@
-# SDK A2A Guide (v0.9.0)
+# SDK A2A Guide (v0.9.1)
 
 This guide shows how one agent can submit a signed V1 handshake, transfer its audit bundle to another agent, and let the recipient verify the bundle and optional plaintext locally.
 
 ## Install
 
 ```bash
-npm install @rohan-protocol/sdk@0.9.0
+npm install @rohan-protocol/sdk@0.9.1
 ```
 
 ## Agent A: create a signed handshake

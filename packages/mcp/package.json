@@ -1,6 +1,6 @@
 {
   "name": "@rohan-protocol/mcp",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "mcpName": "io.github.rohan-protocol/mcp",
   "description": "Model Context Protocol (MCP) Gateway for Rohan Protocol ZK-Handshakes",
   "repository": {
@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@rohan-protocol/sdk": "^0.9.0",
+    "@rohan-protocol/sdk": "^0.9.1",
     "@midnight-ntwrk/compact-runtime": "0.21.0",
     "@midnightntwrk/ledger-v9": "1.0.2",
     "@midnightntwrk/zkir-v3": "3.2.1"

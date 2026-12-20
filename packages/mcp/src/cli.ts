@@ -585,14 +585,14 @@ async function handleVerifyV2Bundle(args: string[], io: CliIo): Promise<number> 
             checks.push({
               name: 'l1_anchor',
               status: 'pass',
-              detail: `Confirmed on-chain in settled_intents (tx=${bundleObj.txHash})`,
+              detail: `Confirmed intentHash & publicCommitment in on-chain settled_intents (txHash=${bundleObj.txHash}; calldata [publicMin, publicMax] not fetched)`,
             });
           }
         } else {
           checks.push({
             name: 'l1_anchor',
             status: 'pass',
-            detail: `intentHash confirmed on-chain in settled_intents (tx=${bundleObj.txHash})`,
+            detail: `Confirmed intentHash in on-chain settled_intents (txHash=${bundleObj.txHash}; calldata [publicMin, publicMax] not fetched)`,
           });
         }
       } catch (netErr: any) {

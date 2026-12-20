@@ -1,5 +1,5 @@
 
-# 🛡️ Rohan Protocol (`v0.9.0`)
+# 🛡️ Rohan Protocol (`v0.9.1`)
 
 ### Client-side ZKIR v3 policy proofs and confidential settlement for AI agents on Midnight
 
@@ -56,13 +56,13 @@ The relayer handles submission and sponsorship for live settlements. On-chain co
 Requires Node.js 20 or later. This dry run performs local proving and binding; it does not submit a transaction.
 
 ```bash
-npx -y --package @rohan-protocol/mcp@0.9.0 rohan-shield prove --dry-run --warm
+npx -y --package @rohan-protocol/mcp@0.9.1 rohan-shield prove --dry-run --warm
 ```
 
 ### Install and use the SDK
 
 ```bash
-npm install @rohan-protocol/sdk@0.9.0
+npm install @rohan-protocol/sdk@0.9.1
 ```
 
 ```typescript

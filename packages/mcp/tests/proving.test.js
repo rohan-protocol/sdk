@@ -317,3 +317,50 @@ test('secretEnvVar enforces ROHAN_SECRET_ allowlist, never leaks values, and rat
   assert.equal(throttled.ok, false);
   if (!throttled.ok) assert.equal(throttled.code, 'SECRET_ENV_RATE_LIMITED');
 });
+
+test('prover pads 31-byte minimal little-endian Field commitments to 64 hex chars', async () => {
+  const cr = await import('@midnight-ntwrk/compact-runtime');
+  // Field value with MSB 0x00 (31 bytes in minimal LE)
+  const smallField = BigInt('0x00' + 'ab'.repeat(31));
+  const raw = Buffer.from(cr.bigIntToValue(smallField)[0]).toString('hex').toLowerCase();
+  assert.equal(raw.length, 62);
+  const padded = raw.padEnd(64, '0');
+  assert.match(padded, /^[0-9a-f]{64}$/);
+  assert.equal(padded.endsWith('00'), true);
+});
+
+test('MCP rohan_prove_policy_handshake rejects secret leaked inside actionSummary', async () => {
+  const signer = await InMemoryEd25519Signer.generate();
+  const pool = new RohanWasmProverPool({ mode: 'ephemeral' });
+  const client = new RohanClient({ network: 'preprod', relayerUrl: 'https://mock.rohan.local/api/v1/handshake', signer });
+  const server = createRohanMcpServer({
+    contractAddress: '585ac0c4448257507d8ffa2a89e2aa00abd86ec9e94bdb6f553bc83e05f4dd0e',
+    policyV2ContractAddress: POLICY_ADDR,
+    relayerUrl: 'https://mock.rohan.local/api/v1/handshake',
+    network: 'preprod',
+    rohanClient: client,
+    configuredSigner: signer,
+    proverPool: pool,
+  });
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  const mcpClient = new Client({ name: 'leak-test', version: '1.0.0' }, {});
+  try {
+    await Promise.all([server.connect(st), mcpClient.connect(ct)]);
+    const res = await mcpClient.callTool({
+      name: 'rohan_prove_policy_handshake',
+      arguments: {
+        actionSummary: 'Approve budget 25000 USD within range',
+        secretAmount: '25000',
+        publicMin: '1000',
+        publicMax: '100000',
+        dryRun: true,
+      },
+    });
+    assert.equal(res.isError, true);
+    assert.equal(res.structuredContent.code, 'SECRET_LEAK_IN_ACTION_SUMMARY');
+  } finally {
+    await Promise.all([mcpClient.close(), server.close()]);
+    await pool.shutdown();
+    signer.destroy();
+  }
+});

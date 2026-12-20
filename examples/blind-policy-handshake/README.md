@@ -1,6 +1,6 @@
-﻿# Blind Policy Handshake (`v0.9.0` — ZKIR v3)
+﻿# Blind Policy Handshake (`v0.9.1` — ZKIR v3)
 
-Demonstrates **client-side PLONK range proving (`k=9`, no Docker)** with `@rohan-protocol/mcp@0.9.0` and `@rohan-protocol/sdk@0.9.0`:
+Demonstrates **client-side PLONK range proving (`k=9`, no Docker)** with `@rohan-protocol/mcp@0.9.1` and `@rohan-protocol/sdk@0.9.1`:
 
 1. Keeps the secret budget (`ROHAN_SECRET_BUDGET=25000`) strictly inside local environment variables (`secretEnvVar`) — never passed in tool arguments.
 2. Proves `10000 <= secret <= 50000` in a local Node.js worker thread (`rohan_prove_policy_handshake`) and binds the `4.36 KB` `FinalizedTransaction`.
@@ -20,5 +20,5 @@ npm run dry-run
 ROHAN_SECRET_BUDGET=25000 npm start
 
 # 3. Counterpart on-chain verification
-npx -y --package=@rohan-protocol/mcp@0.9.0 rohan-shield verify ./audit-bundle.json --online
+npx -y --package=@rohan-protocol/mcp@0.9.1 rohan-shield verify ./audit-bundle.json --online
 

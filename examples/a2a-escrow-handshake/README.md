@@ -1,7 +1,7 @@
 # Rohan A2A Escrow Handshake
 
 **Clone & run in 60 seconds.** A minimal, end-to-end example of two autonomous agents
-(Buyer and Seller) using `@rohan-protocol/sdk@0.9.0` to sign, anchor, and verify a
+(Buyer and Seller) using `@rohan-protocol/sdk@0.9.1` to sign, anchor, and verify a
 confidential purchase order on Midnight Blockchain Preprod.
 
 ---
@@ -87,7 +87,7 @@ Seller DID: did:key:z6Mkf...
 |------|---------|
 | `buyer.ts` | Creates deal, submits handshake, builds audit bundle |
 | `seller.ts` | Offline bundle verification + on-chain anchor check |
-| `package.json` | `@rohan-protocol/sdk@0.9.0` + `tsx` runner |
+| `package.json` | `@rohan-protocol/sdk@0.9.1` + `tsx` runner |
 | `tsconfig.json` | TypeScript config (ES2022, ESM) |
 
 ---
