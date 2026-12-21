@@ -33,7 +33,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@rohan-protocol/sdk": "^0.9.1",
-    "@midnight-ntwrk/compact-runtime": "0.21.0",
+    "@midnight-ntwrk/compact-runtime": "0.22.0",
     "@midnightntwrk/ledger-v9": "1.0.2",
     "@midnightntwrk/zkir-v3": "3.2.1"
   },
